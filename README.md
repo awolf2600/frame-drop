@@ -48,6 +48,12 @@ If macOS asks whether Frame Drop can find devices on your local network, click *
 - Opens a terminal on the headset, and puts it to sleep, restarts it or shuts it down
 - Shows you every command it runs
 
+## How it works
+
+Frame Drop is a native Swift app that uses the tools already on your Mac. The headset shows up as a small network over the USB cable, and files are sent with `rsync` over SSH. A half-sent file never shows up as a finished one, and files that already arrived aren't sent again after an interruption.
+
+[Read the technical details](docs/HOW-IT-WORKS.md)
+
 ## Privacy
 
 Frame Drop only talks to your headset, over the cable. The one exception is **Check for Updates…**, which asks GitHub for the newest version, and only when you click it. There are no accounts and no tracking.
@@ -56,7 +62,7 @@ Pairing creates a key on your Mac that can open files and run commands on the he
 
 ## More
 
-[Build it yourself, run the tests, or see how it works](docs/DEVELOPMENT.md)
+[Build it yourself or run the tests](docs/DEVELOPMENT.md)
 
 Frame Drop is free to use, change and share under the [MIT license](LICENSE). Updates are handled by [Sparkle](https://sparkle-project.org).
 

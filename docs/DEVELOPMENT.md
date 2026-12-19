@@ -1,6 +1,6 @@
 # Working on Frame Drop
 
-You need Xcode, and Python 3 for the tests.
+You need Xcode, and Python 3 for the tests. The first build downloads Sparkle into `build/`.
 
 | Command | What it does |
 | --- | --- |
@@ -14,7 +14,9 @@ You need Xcode, and Python 3 for the tests.
 
 1. Change `VERSION` at the top of `scripts/build.sh`.
 2. Commit and push.
-3. Run `scripts/release.sh "What changed"`. The download button always gives people the latest release.
+3. Run `scripts/release.sh "What changed"`. The download button and Check for Updates always give people the latest release.
+
+Releases are signed with a key at `~/.config/frame-drop/update-key`, which isn't in this repo. Keep a copy of it somewhere safe. Without it, apps that are already installed can't update themselves, and people would have to download the next version by hand. If you're working on your own copy of Frame Drop, make your own key and change `UPDATE_KEY` and `UPDATE_FEED` in `scripts/build.sh`.
 
 ## How it works
 
@@ -22,6 +24,7 @@ You need Xcode, and Python 3 for the tests.
 - **Pairing:** Frame Drop makes its own key and asks the headset's pairing service, which is part of Valve's Developer Mode and uses port 32000, to accept it.
 - **Sending:** files go over with `rsync` through SSH, so an interrupted copy never looks like a finished file.
 - **What's stored on the Mac:** the key and the list of paired headsets are in `~/Library/Application Support/Frame Drop`. Nothing in `~/.ssh` is read or changed.
+- **Updating:** Check for Updates reads `appcast.xml` from the latest release. Frame Drop refuses the list or the download if either isn't signed with the right key. It never checks by itself.
 - **Commands window:** lists every command as it runs. The list is never saved.
 
 ## Where things are
@@ -30,5 +33,5 @@ You need Xcode, and Python 3 for the tests.
 | --- | --- |
 | `Sources` | The app |
 | `Tests` | The tests and the stand-in headset |
-| `scripts` | Building, testing, releasing, and drawing the app icon |
+| `scripts` | Building, testing, releasing, getting Sparkle, and drawing the app icon |
 | `docs` | This page and the pictures in the README |

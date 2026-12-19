@@ -24,7 +24,9 @@ Needs a Mac with Apple silicon and macOS 14 or later
 3. macOS will say it can't check the app. Click **Done**.
 4. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
 
-macOS asks because Frame Drop isn't signed with a paid Apple developer account. You'll need to repeat steps 3 and 4 when you install a new version.
+macOS asks because Frame Drop isn't signed with a paid Apple developer account.
+
+To update later, choose **Frame Drop › Check for Updates…**
 
 ## Connect your Steam Frame
 
@@ -48,7 +50,7 @@ If macOS asks whether Frame Drop can find devices on your local network, click *
 
 ## Privacy
 
-Frame Drop only talks to your headset, over the cable. There are no accounts and no tracking.
+Frame Drop only talks to your headset, over the cable. The one exception is **Check for Updates…**, which asks GitHub for the newest version, and only when you click it. There are no accounts and no tracking.
 
 Pairing creates a key on your Mac that can open files and run commands on the headset. To take it off the headset, choose **Headset › Unpair Headset…**
 
@@ -56,4 +58,6 @@ Pairing creates a key on your Mac that can open files and run commands on the he
 
 [Build it yourself, run the tests, or see how it works](docs/DEVELOPMENT.md)
 
-Frame Drop is an unofficial app. It isn't made or endorsed by Valve.
+Frame Drop is free to use, change and share under the [MIT license](LICENSE). Updates are handled by [Sparkle](https://sparkle-project.org).
+
+This is an unofficial app. It isn't made or endorsed by Valve.

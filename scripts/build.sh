@@ -4,9 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.0.1"  # shown in Frame Drop › About
+VERSION="1.1"  # shown in Frame Drop › About
 
 OLDEST_MACOS="14.0"
+# Check for Updates only accepts versions signed with the private half of this key. It's kept outside the project.
+UPDATE_KEY="b7Ix39OXrJa78sC3HD1ievm8H9Wq9fsff5tGaz1DJ+g="
+UPDATE_FEED="https://github.com/awolf2600/frame-drop/releases/latest/download/appcast.xml"
 
 if [[ "${1:-}" == "--zip" ]]; then
   rm -rf build/release
@@ -14,10 +17,13 @@ if [[ "${1:-}" == "--zip" ]]; then
 else
   APP="$HOME/Applications/Frame Drop.app"
 fi
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" build
+scripts/get-sparkle.sh
 
 # Without a target, the app would only open on the version of macOS it was built on.
-swiftc -O -swift-version 5 -parse-as-library -target "arm64-apple-macos$OLDEST_MACOS" -o build/FrameDrop Sources/*.swift
+swiftc -O -swift-version 5 -parse-as-library -target "arm64-apple-macos$OLDEST_MACOS" \
+  -F build/sparkle -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+  -o build/FrameDrop Sources/*.swift
 rm -f "$APP/Contents/MacOS/FrameDrop"
 cp build/FrameDrop "$APP/Contents/MacOS/"
 
@@ -27,6 +33,12 @@ if [[ scripts/make-icon.swift -nt build/AppIcon.icns || Sources/DropIcon.swift -
   iconutil -c icns -o build/AppIcon.icns build/AppIcon.iconset
 fi
 cp build/AppIcon.icns "$APP/Contents/Resources/"
+
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+rm -rf "$SPARKLE"
+ditto --arch arm64 build/sparkle/Sparkle.framework "$SPARKLE"
+rm -rf "$SPARKLE"/{,Versions/B/}{XPCServices,Headers,PrivateHeaders,Modules}  # only for sandboxed apps and for building
+cp build/sparkle/LICENSE "$APP/Contents/Resources/Sparkle license.txt"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -39,6 +51,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>SUFeedURL</key><string>$UPDATE_FEED</string>
+  <key>SUPublicEDKey</key><string>$UPDATE_KEY</string>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
+  <key>SUEnableAutomaticChecks</key><false/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUEnableSystemProfiling</key><false/>
   <key>LSMinimumSystemVersion</key><string>$OLDEST_MACOS</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -51,7 +71,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --sign - "$APP"
+for part in "$SPARKLE"/Versions/B/{Autoupdate,Updater.app} "$SPARKLE" "$APP"; do codesign --force --sign - "$part"; done
 if [[ "${1:-}" == "--zip" ]]; then
   rm -f build/Frame-Drop.zip
   ditto -c -k --norsrc --keepParent "$APP" build/Frame-Drop.zip

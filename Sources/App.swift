@@ -8,6 +8,7 @@ final class AppModel {
     let queue: TransferQueue
     let pairing = Pairing()
     let requests = WindowRequests()
+    let updates = Updates()
 
     private init() {
         link = FrameLink(ssh: ssh)
@@ -56,6 +57,7 @@ struct FrameDropApp: App {
         .defaultSize(width: 440, height: 520)
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(replacing: .appInfo) { AboutMenu(queue: AppModel.shared.queue, updates: AppModel.shared.updates) }
             CommandMenu("Headset") {
                 HeadsetMenu(link: AppModel.shared.link, queue: AppModel.shared.queue, pairing: AppModel.shared.pairing,
                             requests: AppModel.shared.requests)

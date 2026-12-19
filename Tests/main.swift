@@ -1,5 +1,5 @@
 // Runs the real transfer code against folders on this Mac, with Tests/fake-ssh in place of ssh.
-// Usage: ./test.sh, or ./test.sh --live to use a plugged-in Steam Frame
+// Usage: scripts/test.sh, or scripts/test.sh --live to use a plugged-in Steam Frame
 import Foundation
 
 let root = URL(fileURLWithPath: NSTemporaryDirectory() + "framedrop-tests-\(getpid())")

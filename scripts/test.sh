@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Tests the transfer code without a headset. With --live, tests against a plugged-in Steam Frame.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 mkdir -p build
 swiftc -swift-version 5 -o build/tests Sources/{CommandLog,SSH,Headsets,Pairing,FrameLink,HeadsetActions,TransferQueue,DropIcon,WindowFitter}.swift Tests/main.swift
 if [[ "${1:-}" == "--live" ]]; then

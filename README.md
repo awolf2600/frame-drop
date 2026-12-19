@@ -1,29 +1,59 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="">
+
 # Frame Drop
 
-A small Mac app that sends files to a Steam Frame over a USB-C cable. Plug the headset in, pick a folder, and drop files or folders on the window.
+Drag files onto your Steam Frame from a Mac, over a USB-C cable.
 
-- It finds the Frame on USB by itself, and puts unfinished transfers back in line if the cable comes out.
-- It asks before replacing anything already on the Frame.
-- The trash button next to a finished transfer deletes the copy on the Frame. The original on your Mac isn't touched.
-- Pick New folder… at the bottom of the Send to list to make a folder on the Frame and send files to it.
-- The Headset menu can also make a new folder, open a terminal on the headset, and put it to sleep, restart it or shut it down.
-- Pair each headset once, by approving this Mac inside the headset. It needs Developer Mode, and no password.
-- It tells headsets apart by their SSH host keys, so you can pair more than one.
-- It can tell when the headset is still plugged in but asleep or off.
-- The terminal button (or Window › Commands) lists every command it runs, as it runs them. The list is never saved.
-- Files go over with `rsync` through SSH, so an interrupted copy never looks like a finished file.
+<a href="https://github.com/awolf2600/frame-drop/releases/latest/download/Frame-Drop.zip"><img src="docs/download.svg" width="280" alt="Download for Mac"></a>
 
-## Pairing
+Needs a Mac with Apple silicon and macOS 14 or later
 
-Frame Drop makes its own key the first time and asks the headset's pairing service (part of Valve's Developer Mode, port 32000) to accept it. The headset shows a prompt while Steam Settings › Developer › Pair new host is open. The key and the list of paired headsets are in `~/Library/Application Support/Frame Drop`. Nothing in `~/.ssh` is read or changed.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
+  <img src="docs/window-light.png" width="510" alt="The Frame Drop window, sending a file to a connected Steam Frame">
+</picture>
 
-Anyone with that key can open files and run commands on the headset. Headset › Unpair Headset takes the key off it.
+</div>
 
-## Build
+## Install
 
-`./build.sh` puts "Frame Drop.app" in `~/Applications`. It needs Xcode.
+1. [Download Frame Drop](https://github.com/awolf2600/frame-drop/releases/latest/download/Frame-Drop.zip) and open the zip file.
+2. Drag **Frame Drop** into your **Applications** folder, then open it.
+3. macOS will say it can't check the app. Click **Done**.
+4. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
 
-## Test
+macOS asks because Frame Drop isn't signed with a paid Apple developer account. You'll need to repeat steps 3 and 4 when you install a new version.
 
-- `./test.sh` runs the transfer code against folders on this Mac, and pairs with stand-in headsets (`Tests/fake-headset.py`). No headset needed, but it does need Python 3.
-- `./test.sh --live` sends to a temporary folder on a plugged-in Frame, compares checksums and deletes it.
+## Connect your Steam Frame
+
+You only do this once for each headset.
+
+1. In the headset, turn on **Steam Settings › System › Enable Developer Mode**.
+2. Plug the headset into your Mac with a USB-C cable that carries data, not a charge-only one.
+3. In Frame Drop, click **Pair…**
+4. In the headset, open **Steam Settings › Developer › Pair new host** and approve your Mac.
+
+If macOS asks whether Frame Drop can find devices on your local network, click **Allow**. The headset shows up as a small network over the cable.
+
+## What it does
+
+- Sends files and whole folders, and carries on with the rest if the cable comes out
+- Asks before replacing anything that's already on the headset
+- Shows the headset's battery and free space
+- Deletes files you sent, and makes new folders
+- Opens a terminal on the headset, and puts it to sleep, restarts it or shuts it down
+- Shows you every command it runs
+
+## Privacy
+
+Frame Drop only talks to your headset, over the cable. There are no accounts and no tracking.
+
+Pairing creates a key on your Mac that can open files and run commands on the headset. To take it off the headset, choose **Headset › Unpair Headset…**
+
+## More
+
+[Build it yourself, run the tests, or see how it works](docs/DEVELOPMENT.md)
+
+Frame Drop is an unofficial app. It isn't made or endorsed by Valve.

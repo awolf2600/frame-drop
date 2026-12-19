@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stands in for ssh: drops the options and host, then runs the command on this Mac.
+while [ $# -gt 0 ]; do
+  case "$1" in -F|-o|-l|-S) shift 2 ;; -*) shift ;; *) break ;; esac
+done
+shift
+[ $# -eq 0 ] && exit 0
+exec /bin/sh -c "$*"

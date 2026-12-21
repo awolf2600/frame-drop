@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.3.1"  # shown in Frame Drop › About
+VERSION="1.4"  # shown in Frame Drop › About
 
 OLDEST_MACOS="14.0"
 # Check for Updates only accepts versions signed with the private half of this key. It's kept outside the project.

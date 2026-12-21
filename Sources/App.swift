@@ -62,6 +62,7 @@ struct FrameDropApp: App {
                 HeadsetMenu(link: AppModel.shared.link, queue: AppModel.shared.queue, pairing: AppModel.shared.pairing,
                             requests: AppModel.shared.requests)
             }
+            CommandGroup(replacing: .help) { HelpMenu() }
         }
 
         Window("Commands", id: "commands") { CommandsView(log: .shared).tint(.blue) }
@@ -71,5 +72,10 @@ struct FrameDropApp: App {
             .windowResizability(.contentSize)
             .defaultPosition(.center)
             .commandsRemoved()  // opened from Check for Updates…, not the Window menu
+
+        Window("Frame Drop Help", id: "help") { HelpView().tint(.blue) }
+            .windowResizability(.contentSize)
+            .defaultPosition(.center)
+            .commandsRemoved()
     }
 }

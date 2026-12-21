@@ -74,6 +74,7 @@ struct ContentView: View {
         .onDisappear {  // closing the main window quits the app
             dismissWindow(id: "commands")
             dismissWindow(id: "updates")
+            dismissWindow(id: "help")
         }
         .sheet(isPresented: $pairing.isPresented) { PairingSheet(pairing: pairing, onRetry: pair) }
         .sheet(isPresented: $isTypingFolder) {

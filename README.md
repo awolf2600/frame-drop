@@ -90,6 +90,8 @@ Pairing creates a key on your Mac that can open files and run commands on the he
 
 [Build it yourself or run the tests](docs/DEVELOPMENT.md)
 
+Found a bug, or have an idea? [Open an issue](https://github.com/awolf2600/frame-drop/issues). **Help › Frame Drop Help** takes you there too.
+
 Frame Drop is free to use, change and share under the [MIT license](LICENSE). Updates are handled by [Sparkle](https://sparkle-project.org).
 
 This is an unofficial app. It isn't made or endorsed by Valve.

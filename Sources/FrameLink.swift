@@ -213,6 +213,8 @@ final class FrameLink: ObservableObject {
     private var isRefreshing = false
     private var ports: [FrameUSB.Port] = []
     private var portsChangedAt = Date()
+    private var presenceChangedAt = Date()
+    private var lastCheck = Date.distantPast
     /// The plug-in the headset was last seen on.
     private var frameConnection: String?
 
@@ -228,14 +230,25 @@ final class FrameLink: ObservableObject {
 
     func start() {
         check()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.check() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
         }
     }
 
+    /// Looks every 1.5 seconds, or every quarter second while something is happening on the cable: something was
+    /// just plugged in or out, or the headset just turned up on USB and its network is starting. Otherwise up to
+    /// 1.5 seconds of each step of plugging in would go by before Frame Drop noticed it.
+    private func tick() {
+        let now = Date()
+        let isBusy = now.timeIntervalSince(portsChangedAt) < 10 || now.timeIntervalSince(presenceChangedAt) < 20
+        if isBusy || now.timeIntervalSince(lastCheck) >= 1.5 { check() }
+    }
+
     func check() {
+        lastCheck = Date()
         let now = FrameUSB.presence()
         let changed = now != presence
+        if changed { presenceChangedAt = Date() }
         presence = now
         checkPorts()
         switch now {

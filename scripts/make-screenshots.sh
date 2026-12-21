@@ -9,7 +9,7 @@ work=build/screenshots
 rm -rf $work
 mkdir -p $work/src
 cp Sources/*.swift $work/src/
-rm $work/src/{App,Updates}.swift  # screenshots.swift starts things up instead, and doesn't need Sparkle
+rm $work/src/{App,Updates,Settings}.swift  # screenshots.swift starts things up instead, and doesn't need Sparkle or Settings
 
 # The stand-in headset's folders, battery and free space are filled in directly, and the Commands picture
 # shows normal paths instead of this folder's, so a few values that only the app sets are opened up.

@@ -4,6 +4,10 @@ import AppKit
 @MainActor
 final class WindowRequests: ObservableObject {
     @Published var isNamingFolder = false
+    /// From Finder's Send to Steam Frame, until the window sends them.
+    @Published var filesFromFinder: [URL] = []
+    /// Right after Frame Drop opens, the headset may still be on its way to connecting.
+    let opened = Date()
 }
 
 enum HeadsetPower: CaseIterable {

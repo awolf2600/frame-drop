@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="1.4"  # shown in Frame Drop › About
+VERSION="1.5"  # shown in Frame Drop › About
 
 OLDEST_MACOS="14.0"
 # Check for Updates only accepts versions signed with the private half of this key. It's kept outside the project.
@@ -60,6 +60,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SUAllowsAutomaticUpdates</key><false/>
   <key>SUEnableSystemProfiling</key><false/>
   <key>LSMinimumSystemVersion</key><string>$OLDEST_MACOS</string>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Send to Steam Frame</string></dict>
+      <key>NSMessage</key><string>sendToFrame</string>
+      <key>NSPortName</key><string>Frame Drop</string>
+      <key>NSSendFileTypes</key><array><string>public.item</string></array>
+    </dict>
+  </array>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSLocalNetworkUsageDescription</key><string>Frame Drop sends files to your Steam Frame over the USB cable's network.</string>

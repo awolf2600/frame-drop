@@ -8,9 +8,12 @@ struct ContentView: View {
     @ObservedObject var requests: WindowRequests
     @AppStorage("destination") private var savedDestination = ""
     @AppStorage("customFolders") private var customFolders = ""
-    @State private var isTargeted = false
+    /// Something is being dragged over the window.
+    @State private var isDragOver = false
+    private var isTargeted: Bool { isDragOver && canSend }
     @State private var isChoosingFiles = false
     @State private var isTypingFolder = false
+    @State private var finderProblem: (title: String, message: String)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -66,15 +69,22 @@ struct ContentView: View {
         .background(WindowFitter(contentHeight: idealHeight, rows: queue.items.count, animated: !reduceMotion))
         .frame(minWidth: 380, maxWidth: .infinity, minHeight: 360, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
-        .dropDestination(for: URL.self) { urls, _ in canSend && send(urls) } isTargeted: { isTargeted = $0 && canSend }
+        .dropDestination(for: URL.self) { urls, _ in canSend && send(urls) } isTargeted: { isDragOver = $0 }
         .fileImporter(isPresented: $isChoosingFiles, allowedContentTypes: [.item, .folder],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { _ = send(urls) }
+        }
+        .task(id: requests.filesFromFinder.isEmpty) { await sendFilesFromFinder() }
+        .alert(finderProblem?.title ?? "", isPresented: Binding(get: { finderProblem != nil }, set: { if !$0 { finderProblem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(finderProblem?.message ?? "")
         }
         .onDisappear {  // closing the main window quits the app
             dismissWindow(id: "commands")
             dismissWindow(id: "updates")
             dismissWindow(id: "help")
+            dismissWindow(id: "settings")
         }
         .sheet(isPresented: $pairing.isPresented) { PairingSheet(pairing: pairing, onRetry: pair) }
         .sheet(isPresented: $isTypingFolder) {
@@ -108,6 +118,36 @@ struct ContentView: View {
         guard let destination, !files.isEmpty else { return false }
         queue.add(files, to: destination)
         return true
+    }
+
+    /// Files from Finder's Send to Steam Frame go where a drop would. Waits a moment if the headset
+    /// is on its way to connecting, which it may be if Frame Drop was opened to send them.
+    private func sendFilesFromFinder() async {
+        guard !requests.filesFromFinder.isEmpty else { return }
+        let end = Date().addingTimeInterval(10)
+        while !Task.isCancelled {
+            if canSend {
+                _ = send(requests.filesFromFinder)
+                requests.filesFromFinder = []
+                return
+            }
+            let justOpened = Date().timeIntervalSince(requests.opened) < 8
+            let worthWaiting = switch link.state {
+            case .connecting, .waitingForNetwork, .ready: true
+            case .unplugged, .quiet: justOpened
+            case .needsPairing, .failed: false
+            }
+            guard worthWaiting, Date() < end else { break }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        guard !Task.isCancelled else { return }
+        requests.filesFromFinder = []
+        finderProblem = switch link.state {
+        case .needsPairing: ("Pair your Steam Frame first", "Click Pair… in the Frame Drop window, then try again.")
+        case .failed(let message): ("Can't connect to the Steam Frame", message)
+        case .quiet(isFrame: true): ("Steam Frame is asleep or off", "Wake it or turn it on, then try again.")
+        default: ("Steam Frame is not connected", "Plug in and turn on Steam Frame, then try again.")
+        }
     }
 
     private func label(for path: String) -> String {
@@ -146,7 +186,9 @@ struct ContentView: View {
         VStack(spacing: 10) {
             // With transfers listed below, there's only room for the pairing message.
             if link.state != .needsPairing || queue.items.isEmpty {
-                DropIcon(isHovering: isTargeted, isSending: queue.isSending).frame(height: 60)
+                DropIcon(isHovering: isTargeted, isSending: queue.isSending, connection: connection,
+                         isRefusing: isDragOver && !canSend)
+                    .frame(height: 60)
             }
             if link.state == .needsPairing {
                 pairingPrompt
@@ -169,6 +211,17 @@ struct ContentView: View {
             Text("Steam Frame isn't paired yet").font(.headline)
             Button("Pair…", action: pair)
                 .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+        }
+    }
+
+    /// Red while the Frame can't be reached, filling with blue as it connects. Not red while it needs pairing,
+    /// which is a step to take rather than a problem.
+    private var connection: DropIcon.Connection {
+        switch link.state {
+        case .ready, .needsPairing: .ready
+        case .connecting: .connecting
+        case .waitingForNetwork: .waitingForNetwork
+        case .unplugged, .quiet, .failed: .offline
         }
     }
 
@@ -216,43 +269,80 @@ struct StatusHeader: View {
     let state: FrameLink.State
     let freeBytes: Int64?
     let battery: Battery?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Which message shows. Waiting for the headset's network and signing in share one, so plugging in
+    /// changes it twice rather than three times in a few seconds.
+    private enum Kind: Hashable { case unplugged, asleep, notResponding, connecting, needsPairing, failed, ready }
+
+    private var kind: Kind {
+        switch state {
+        case .ready: .ready
+        case .failed: .failed
+        case .unplugged: .unplugged
+        case .quiet(isFrame: true): .asleep
+        case .quiet(isFrame: false): .notResponding
+        case .waitingForNetwork, .connecting: .connecting
+        case .needsPairing: .needsPairing
+        }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.title2).foregroundStyle(color).frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                detail.font(.callout).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            // The spinner sits where the icon goes, so nothing appears or disappears beside the text.
+            ZStack {
+                if kind == .connecting {
+                    ProgressView().controlSize(.small).transition(iconChange)
+                } else {
+                    Image(systemName: icon).font(.title2).foregroundStyle(color).id(kind).transition(iconChange)
+                }
             }
-            Spacer(minLength: 0)
-            if state == .connecting || state == .waitingForNetwork { ProgressView().controlSize(.small) }
+            .frame(width: 30, height: 24)
+            // Each new message slides up into place as the old one drifts out above it.
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline)
+                    detail.font(.callout).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                }
+                .id(kind)
+                .transition(textChange)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
         }
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.35), value: kind)
         .accessibilityElement(children: .combine)
     }
 
+    private var textChange: AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 10)),
+                                              removal: .opacity.combined(with: .offset(y: -10)))
+    }
+    private var iconChange: AnyTransition { reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity) }
+
     private var icon: String {
-        switch state {
+        switch kind {
         case .ready: "checkmark.circle.fill"
         case .failed: "exclamationmark.triangle.fill"
-        case .quiet(isFrame: true): "moon.zzz.fill"
+        case .asleep: "moon.zzz.fill"
         default: "cable.connector"
         }
     }
     private var color: Color {
-        switch state {
+        switch kind {
         case .ready: .blue
         case .failed: .orange
         default: .secondary
         }
     }
     private var title: String {
-        switch state {
+        switch kind {
         case .ready: "Steam Frame connected"
         case .failed: "Can't connect to the Steam Frame"
-        case .unplugged, .quiet(isFrame: false): "Steam Frame not connected"
-        case .quiet(isFrame: true): "Steam Frame is asleep or off"
+        case .unplugged, .notResponding: "Steam Frame not connected"
+        case .asleep: "Steam Frame is asleep or off"
         case .needsPairing: "Steam Frame plugged in"
-        default: "Connecting to the Steam Frame…"
+        case .connecting: "Connecting to the Steam Frame…"
         }
     }
     private var detail: Text {
@@ -262,8 +352,7 @@ struct StatusHeader: View {
         case .unplugged: Text("Plug in and turn on Steam Frame")
         case .quiet(isFrame: true): Text("It's still plugged in. Wake it or turn it on to connect.")
         case .quiet(isFrame: false): Text("Something is plugged in but not responding. If it's your Steam Frame, turn it on.")
-        case .waitingForNetwork: Text("The Frame is plugged in. Waiting for it to start its USB network.")
-        case .connecting: Text("Signing in.")
+        case .waitingForNetwork, .connecting: Text("Starting its USB connection")
         case .needsPairing: Text("Waiting to be paired")
         }
     }
@@ -285,12 +374,17 @@ struct TransferRow: View {
     let isOnline: Bool
     let place: String
     @State private var isConfirmingDelete = false
+    @State private var isConfirmingDiscard = false
+    @State private var isFindingOriginal = false
+    @State private var wrongOriginal: String?
+    @State private var isOriginalGone = false
+    @AppStorage(TransferQueue.resumeKey) private var resumes = true
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: icon).foregroundStyle(color).frame(width: 20)
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.name).lineLimit(1).truncationMode(.middle).help(item.source.path)
+                Text(item.name).lineLimit(1).truncationMode(.middle).help(item.unfinished?.knowsOriginal == false ? "" : item.source.path)
                 if item.phase == .sending {
                     ProgressView(value: Double(item.sent), total: Double(max(item.total, 1)))
                 }
@@ -303,6 +397,37 @@ struct TransferRow: View {
                         Button("Skip") { queue.skip(item) }
                     }
                     .controlSize(.small)
+                }
+                if item.unfinished != nil, item.phase == .stopped {
+                    HStack {
+                        if item.canResume {
+                            Button(resumes ? "Resume" : "Send Again") { isOriginalGone = !queue.resume(item) }
+                        } else {
+                            Button("Find Original…") { isFindingOriginal = true }
+                        }
+                        Button("Delete from Frame") { isConfirmingDiscard = true }
+                    }
+                    .controlSize(.small)
+                    .fileImporter(isPresented: $isFindingOriginal, allowedContentTypes: [item.isFolder ? .folder : .item]) { result in
+                        guard case .success(let url) = result, !queue.locate(item, at: url) else { return }
+                        wrongOriginal = url.lastPathComponent
+                    }
+                    .alert("“\(item.name)” isn't where it was", isPresented: $isOriginalGone) {
+                        Button("OK") {}
+                    } message: {
+                        Text("It may have been moved or deleted. To resume sending it, find the original.")
+                    }
+                    .alert("That isn't “\(item.name)”", isPresented: Binding(get: { wrongOriginal != nil }, set: { if !$0 { wrongOriginal = nil } })) {
+                        Button("OK") {}
+                    } message: {
+                        Text("Choose the \(item.isFolder ? "folder" : "file") named “\(item.name)” to resume sending it.")
+                    }
+                    .alert("Delete “\(item.remoteName ?? item.name)” from your Steam Frame?", isPresented: $isConfirmingDiscard) {
+                        Button("Delete", role: .destructive) { queue.discard(item) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(discardWarning)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -317,11 +442,18 @@ struct TransferRow: View {
         }
     }
 
+    private var discardWarning: String {
+        guard item.isFolder else { return "The part that arrived will be deleted from \(place). You can't undo this." }
+        return item.wasMerged
+            ? "The unfinished parts will be deleted. Files that finished sending stay in the folder. You can't undo this."
+            : "The whole folder will be deleted from \(place), including the files that finished sending. You can't undo this."
+    }
+
     private var deleteWarning: String {
         let what = item.isFolder ? "The whole folder will be deleted from \(place), including anything added to it since."
             : "It will be deleted from \(place)."
         let onlyCopy = FileManager.default.fileExists(atPath: item.source.path) ? ""
-            : " The original isn't where it was on your Mac, so this may be your only copy."
+            : " The original isn't where it was, so this may be your only copy."
         return "\(what) You can't undo this.\(onlyCopy)"
     }
 
@@ -329,6 +461,8 @@ struct TransferRow: View {
         switch item.phase {
         case .queued, .checking, .sending:
             iconButton("xmark.circle.fill", "Stop sending \(item.name)") { queue.stop(item) }
+        case .stopped where item.unfinished != nil:
+            EmptyView()  // Resume and Delete from Frame are under the name
         case .stopped, .skipped, .failed:
             iconButton("arrow.clockwise.circle.fill", "Try sending \(item.name) again") { queue.retry(item) }
             iconButton("xmark.circle.fill", "Remove \(item.name) from this list") { queue.remove(item) }
@@ -351,9 +485,11 @@ struct TransferRow: View {
 
     private var icon: String {
         switch item.phase {
+        case .queued where item.isPaused: "pause.circle.fill"
         case .queued, .checking: "clock"
         case .sending: "arrow.up.circle"
         case .done: "checkmark.circle.fill"
+        case .stopped where item.unfinished != nil: "clock.arrow.circlepath"
         case .stopped: "stop.circle"
         case .skipped: "minus.circle"
         case .conflict: "questionmark.circle.fill"
@@ -365,16 +501,24 @@ struct TransferRow: View {
         switch item.phase {
         case .sending, .done: .blue
         case .conflict, .failed: .orange
+        case .queued where item.isPaused: .red
+        case .stopped where item.unfinished != nil: .orange
         default: .secondary
         }
     }
     private var detail: String {
         func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
         switch item.phase {
-        case .queued: return isOnline ? "Waiting" : "Waiting for the Frame to connect"
+        case .queued:
+            if item.isPaused {
+                return resumes ? "Paused. Picks up where it left off when the cable is reconnected."
+                    : "Paused. Sends again when the cable is reconnected."
+            }
+            return isOnline ? "Waiting" : "Waiting for the Frame to connect"
         case .checking: return "Getting ready"
         case .sending:
             var parts = ["\(size(item.sent)) of \(size(item.total))"]
+            if item.isPickingUp { parts.insert("Picking up where it left off", at: 0) }
             if item.bytesPerSecond > 0 { parts.append("\(size(Int64(item.bytesPerSecond)))/s") }
             if let left = item.secondsLeft {
                 parts.append(Duration.seconds(max(left, 1)).formatted(.units(allowed: [.hours, .minutes, .seconds],
@@ -390,7 +534,15 @@ struct TransferRow: View {
                     : "\(size(sent)) sent to \(place). The other \(size(item.alreadyThere)) was already there."
             }
             return "\(size(item.total)) sent to \(place)\(renamed)"
-        case .stopped: return "Stopped"
+        case .stopped:
+            guard let unfinished = item.unfinished else { return "Stopped" }
+            guard unfinished.knowsOriginal else {
+                return "\(size(unfinished.onFrame)) left in \(place) by a send that didn't finish. To resume it, find the original."
+            }
+            let amount = item.isFolder && item.wasMerged ? "Part of it"
+                : size(unfinished.onFrame) + (item.total > unfinished.onFrame ? " of \(size(item.total))" : "")
+            let found = "Didn't finish sending last time. \(amount) is on the Frame"
+            return item.canResume ? found + "." : found + ", but the original isn't where it was. To resume it, find the original."
         case .skipped: return "Skipped. The copy already in \(place) wasn't changed."
         case .conflict: return "\(place) already has \(item.isFolder ? "a folder" : "something") with this name."
         case .failed(let message): return message

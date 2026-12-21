@@ -9,7 +9,7 @@ To see the exact commands as they run, click the terminal button in the app or c
 A typical transfer runs this:
 
 ```sh
-/usr/bin/rsync -rlptW --progress --exclude .DS_Store \
+/usr/bin/rsync -rlptW --progress --partial-dir=.frame-drop-partial --exclude .DS_Store \
   -e "/usr/bin/ssh -F <settings file>" \
   "Level pack.zip" "frame:'/home/steamos/Downloads/Level pack.zip'"
 ```
@@ -19,8 +19,9 @@ A typical transfer runs this:
 | `-r` | Copies folders with everything in them |
 | `-l` | Copies symbolic links as links |
 | `-p` `-t` | Keeps permissions and dates |
-| `-W` | Sends whole files. Comparing old and new pieces only helps on slow connections |
+| `-W` | Sends whole files. Comparing old and new pieces only helps on slow connections. Left out when a folder has a file that didn't finish, so `rsync` can reuse the part that arrived |
 | `--progress` | Reports progress, which the app reads for the progress bar, speed and time left |
+| `--partial-dir=.frame-drop-partial` | Keeps a file that didn't finish in a hidden folder next to where it was going, instead of throwing it away. Left out if **Resume interrupted sends** is turned off in **Settings** |
 | `--exclude .DS_Store` | Leaves out Finder's hidden files |
 | `--ignore-times` | Added when you choose **Replace** for a file, so it's sent even if the size and date match |
 
@@ -28,9 +29,29 @@ A typical transfer runs this:
 
 **While sending,** `rsync` writes to a temporary name and renames the file once it's complete, so a half-sent file never appears under its real name.
 
-**If the cable comes out,** the transfer goes back in line and runs again when the headset reconnects. `rsync` skips files that already arrived, because their size and date match. A file that was cut off partway starts over.
+**If the cable comes out,** the list says the transfer is paused and the icon turns red with an X, straight away. The transfer runs again when the headset reconnects. The icon is red whenever the headset isn't connected, and if you drag something onto the window then, the headset shakes its head. `rsync` skips files that already arrived, because their size and date match.
+
+A file that was cut off partway picks up where it stopped. On its own, it's sent with `--append --partial` straight to the part in `.frame-drop-partial`, so only what's missing goes over the cable and the headset just adds it to the end. Then Frame Drop moves the finished file into place. macOS's `rsync` uses an older protocol version, where `--append` also checks the whole file once it's done, the earlier part included, and sends it again in full if it doesn't match. Inside a folder, `rsync` checks the part against the original and sends only the rest. While it gets going, the list says **Picking up where it left off**.
+
+When the cable comes out, `rsync` on the headset doesn't find out that the Mac is gone, and keeps waiting with the part it received. The headset only notices about 25 seconds later. So before each send, Frame Drop stops any of its own `rsync` processes still running on the headset with `pkill`, which makes them save what they have. One that's stuck writing to the old connection and hasn't stopped after 3 seconds is killed; what it received is already in the hidden folder.
+
+**If nothing arrives for 30 seconds** short of the end, Frame Drop stops `rsync` and tries once more from where it got to. If that stalls too, the transfer is marked as failed so you can try again yourself. A folder that's rebuilding a big file from its part gets 90 seconds.
+
+**Turning off Resume interrupted sends** in **Settings** leaves out `--partial-dir`, so a file that's cut off is thrown away and sent whole next time. A part left on the headset from before is deleted once the send is done.
+
+The same goes for a send you stop and then try again. If you remove a stopped send from the list, Frame Drop deletes its partial copy from the headset.
+
+**If you quit with a send unfinished,** Frame Drop remembers it: where the original is on your Mac, where it was going, and the headset it went to. It keeps that in `~/Library/Application Support/Frame Drop/Unfinished sends.json` while part of the send may be on the headset. The next time that headset connects, Frame Drop checks which of those parts are still there and puts each one back in the list with **Resume** and **Delete from Frame**. It also looks through the headset's home folder, apart from hidden folders like `.steam` and `.local` and at most five folders deep, for any other `.frame-drop-partial` folders, such as ones left by an older version. It leaves out anything changed in the last minute, which may still be arriving. A part it has no record of shows with **Find Original…**, which lets you pick the file on your Mac and picks up from there. To keep a wrong pick from landing under the name on the headset, it only accepts something with the same name. Even then, if the part isn't the start of the file you picked, the whole-file check above catches it and the file is sent again in full.
+
+**Delete from Frame** deletes the part in the hidden folder. For a folder, it deletes the whole folder, including the files that finished, if the send made it. If the send went into a folder that was already there, only the unfinished parts are deleted, and everything else in that folder stays.
 
 Transfers run one at a time, since they share one cable. Nothing is compressed, because most large files already are. In testing, it sent files at about 39 MB/s with the headset connected at USB 2 speed.
+
+## Sending from Finder
+
+**Send to Steam Frame** is a macOS service, listed under `NSServices` in the app's `Info.plist`. Finder hands the selected files and folders to Frame Drop, which sends them to the folder chosen in its window, as if they had been dropped there. If Frame Drop isn't open, macOS opens it first, and it gives the headset a few seconds to connect. If the headset isn't connected, it says so instead.
+
+It's off at first. **Show Send to Steam Frame in Finder** in **Settings** turns it on and off with the same setting as the list under **Keyboard Shortcuts › Services** in System Settings, which macOS keeps in its `pbs` preferences.
 
 ## Finding the headset
 
@@ -79,7 +100,7 @@ The key has no passphrase. Anyone who copies it can sign in to your headset, ove
 
 ## Updates
 
-Updates use [Sparkle](https://sparkle-project.org), which reads `appcast.xml` from the latest GitHub release. It does that when you choose **Check for Updates…**, and each time Frame Drop opens if **Check for updates when Frame Drop opens** is turned on in the window that opens. That's off at first, and Sparkle's own schedule is always off.
+Updates use [Sparkle](https://sparkle-project.org), which reads `appcast.xml` from the latest GitHub release. It does that when you choose **Check for Updates…**, and each time Frame Drop opens if **Check for updates when Frame Drop opens** is turned on in **Settings**. That's off at first, and Sparkle's own schedule is always off.
 
 **Check for Updates…** asks quietly and shows the answer in its window. If there's a newer version, **Update…** opens Sparkle's own window, which shows what's new, downloads the update and reopens Frame Drop. A check when Frame Drop opens says nothing unless there's a newer version you haven't chosen to skip.
 

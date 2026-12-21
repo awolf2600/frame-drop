@@ -5,7 +5,7 @@ import SwiftUI
 /// Sparkle's own schedule is off. The settings are in scripts/build.sh.
 @MainActor
 final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
-    /// Off unless it's turned on in the updates window.
+    /// Off unless it's turned on in Settings.
     nonisolated static let checkAtLaunchKey = "CheckForUpdatesAtLaunch"
 
     enum Status: Equatable {
@@ -88,8 +88,7 @@ struct AboutMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        // Without this, the version is shown twice, like "1.1 (1.1)".
-        Button("About Frame Drop") { NSApplication.shared.orderFrontStandardAboutPanel(options: [.version: ""]) }
+        Button("About Frame Drop") { About.show() }
         Button("Check for Updates…") {
             updates.check()
             openWindow(id: "updates")
@@ -101,7 +100,6 @@ struct AboutMenu: View {
 struct UpdatesView: View {
     @ObservedObject var updates: Updates
     @ObservedObject var queue: TransferQueue
-    @AppStorage(Updates.checkAtLaunchKey) private var checksAtLaunch = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -114,8 +112,6 @@ struct UpdatesView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
             }
-            Divider()
-            Toggle("Check for updates when Frame Drop opens", isOn: $checksAtLaunch)
         }
         .padding(20)
         .frame(width: 400)

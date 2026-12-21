@@ -20,6 +20,7 @@ func make(_ path: String, bytes: Int) -> URL {
     return url
 }
 func there(_ path: String) -> URL { remote.appendingPathComponent(path) }
+func size(_ url: URL) -> Int64 { ((try? files.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0 }
 func same(_ a: URL, _ b: URL) -> Bool { (try? Data(contentsOf: a)) == (try? Data(contentsOf: b)) && files.fileExists(atPath: b.path) }
 
 @MainActor func wait(_ seconds: Double = 20, until done: () -> Bool) async {
@@ -223,6 +224,7 @@ func same(_ a: URL, _ b: URL) -> Bool { (try? Data(contentsOf: a)) == (try? Data
     queue.add([big], to: remote.path)
     await wait { queue.items[0].sent > 5_000_000 }
     expect(queue.items[0].phase == .sending && queue.items[0].sent > 5_000_000, "progress moves: \(queue.items[0].sent) bytes")
+    await wait(5) { queue.items[0].bytesPerSecond > 0 }
     expect(queue.items[0].bytesPerSecond > 1_000_000, "speed shows: \(Int(queue.items[0].bytesPerSecond / 1e6)) MB/s")
     expect(queue.isSending, "counts as sending")
     expect(!queue.canClear, "nothing to clear yet")
@@ -233,19 +235,52 @@ func same(_ a: URL, _ b: URL) -> Bool { (try? Data(contentsOf: a)) == (try? Data
     expect(!queue.isSending, "no longer counts as sending")
     expect(queue.canClear, "can be cleared once stopped")
     expect(!files.fileExists(atPath: there("big.bin").path), "no half-finished file under the real name")
+    let kept = size(there(".frame-drop-partial/big.bin"))
+    expect(kept > 5_000_000, "keeps what arrived in a hidden folder: \(kept) bytes")
+
+    print("Trying again after stopping")
+    queue.extraArguments = []
+    queue.retry(queue.items[0])
+    await wait { queue.items[0].isFinished }
+    expect(queue.items[0].phase == .done, "finishes: \(queue.items[0].phase)")
+    expect(queue.items[0].resumeFrom == kept, "picks up where it stopped: \(queue.items[0].resumeFrom) bytes")
+    expect(same(big, there("big.bin")), "arrives intact")
+    expect(!files.fileExists(atPath: there(".frame-drop-partial").path), "the hidden folder is gone afterwards")
+    queue.extraArguments = ["--bwlimit=10000"]
 
     print("Cable pulled, then plugged back in")
     let small = make("Pair/a.bin", bytes: 2_000_000), second = make("Pair/b.bin", bytes: 30_000_000)
     queue.add([small.deletingLastPathComponent()], to: remote.path)
     await wait { queue.items[1].sent > 10_000_000 }
     queue.online = false
-    await wait { queue.items[1].phase == .queued }
-    expect(queue.items[1].phase == .queued, "goes back to waiting")
+    expect(queue.items[1].isPaused && queue.isPaused && !queue.isSending, "shows as paused straight away: \(queue.items[1].phase)")
+    await wait(5) { size(there("Pair/.frame-drop-partial/b.bin")) > 0 }
+    expect(size(there("Pair/.frame-drop-partial/b.bin")) > 0, "keeps the part of b.bin that arrived")
     queue.extraArguments = []
     queue.online = true
     await wait { queue.items[1].isFinished }
     expect(queue.items[1].phase == .done, "finishes without asking about its own folder: \(queue.items[1].phase)")
     expect(same(small, there("Pair/a.bin")) && same(second, there("Pair/b.bin")), "both files arrive intact")
+    expect(!files.fileExists(atPath: there("Pair/.frame-drop-partial").path), "picks up b.bin and tidies away the hidden folder")
+    expect(!queue.isPaused, "no longer paused")
+
+    print("Taking a stopped send off the list")
+    let dropped = make("dropped.bin", bytes: 30_000_000)
+    queue.extraArguments = ["--bwlimit=10000"]
+    queue.add([dropped], to: remote.path)
+    let gone = queue.items.last!
+    await wait { gone.sent > 3_000_000 }
+    queue.stop(gone)
+    await wait(5) { size(there(".frame-drop-partial/dropped.bin")) > 0 }
+    expect(size(there(".frame-drop-partial/dropped.bin")) > 0, "keeps the part that arrived while it's listed")
+    queue.remove(gone)
+    await wait(10) { !files.fileExists(atPath: there(".frame-drop-partial").path) }
+    expect(!files.fileExists(atPath: there(".frame-drop-partial").path), "deletes it once it's off the list")
+    expect(!files.fileExists(atPath: there("dropped.bin").path), "and leaves nothing under the real name")
+    queue.extraArguments = []
+
+    await moreResumeTests()
+    await unfinishedTests()
 
     print("Problems")
     let huge = source.appendingPathComponent("huge.img")
@@ -254,13 +289,30 @@ func same(_ a: URL, _ b: URL) -> Bool { (try? Data(contentsOf: a)) == (try? Data
     queue.add([huge, source.appendingPathComponent("missing.txt")], to: remote.path)
     queue.add([first], to: remote.path + "/nowhere")
     await wait { queue.items[4].isFinished }
-    for (index, word) in [(2, "Not enough room"), (3, "no longer on your Mac"), (4, "isn't on the Frame")] {
+    for (index, word) in [(2, "Not enough room"), (3, "isn't where it was"), (4, "isn't on the Frame")] {
         if case .failed(let message) = queue.items[index].phase {
             expect(message.contains(word), message)
         } else { expect(false, "item \(index) should fail: \(queue.items[index].phase)") }
     }
 
     print("Icon motion")
+    let cycle = DropIcon.shakeLength + DropIcon.shakePause
+    let held = stride(from: 0.0, through: cycle * 2, by: 0.005).map { (time: $0, angle: DropIcon.turn(after: $0, amount: 1)) }
+    let swings = zip(held, held.dropFirst()).filter { ($0.angle < 0) != ($1.angle < 0) && $0.angle != 0 }.count
+    let paused = held.filter { $0.time.truncatingRemainder(dividingBy: cycle) >= DropIcon.shakeLength }
+    expect(held[0].angle == 0 && swings == 4 && held.map { abs($0.angle) }.max()! > 12 && held.map { abs($0.angle) }.max()! <= 16,
+           "shakes its head left, right and left, twice in \(String(format: "%.2f", cycle * 2)) s, up to 16°")
+    expect(!paused.isEmpty && paused.allSatisfy { $0.angle == 0 }, "and faces forward for \(DropIcon.shakePause) s between shakes")
+    let letGo = Date(), dying = DropIcon.Ease(from: 1, target: 0, since: letGo, seconds: 0.12, bounces: false)
+    expect((0...100).allSatisfy { abs(DropIcon.turn(after: 0.8 + Double($0) / 1000, amount: dying.value(at: letGo.addingTimeInterval(0.8)))) < 0.05 },
+           "and comes back to facing forward once it's let go")
+    let soon = Date(), bounce = DropIcon.Ease(from: 0.3, target: 1, since: soon, seconds: DropIcon.riseLength, bounces: true)
+    let heights = stride(from: 0.0, through: DropIcon.riseLength, by: 0.01).map { bounce.value(at: soon.addingTimeInterval($0)) }
+    expect(abs(heights.first! - 0.3) < 0.001 && abs(heights.last! - 1) < 0.001 && heights.max()! > 1.02 && heights.max()! < 1.1,
+           "the arrow comes up a little past its place and settles back: up to \(String(format: "%.2f", heights.max()!))")
+    let filling = DropIcon.Ease(from: 0, target: 0.7, since: soon, seconds: 1, bounces: false)
+    expect(filling.value(at: soon) == 0 && filling.value(at: soon.addingTimeInterval(3)) > 0.66 && filling.value(at: soon.addingTimeInterval(30)) <= 0.7,
+           "the blue rises most of the way while it waits, and no further")
     let t0 = Date()
     func step(_ motion: DropIcon.Motion, hover: Bool, send: Bool, at time: Double) -> DropIcon.Motion {
         let now = t0.addingTimeInterval(time), next = motion.updated(isHovering: hover, isSending: send, now: now)
@@ -342,6 +394,233 @@ func same(_ a: URL, _ b: URL) -> Bool { (try? Data(contentsOf: a)) == (try? Data
     print("USB lookup")
     expect(FrameUSB.device(vendorID: 0x1234567) == nil, "unknown vendor isn't found")
     print("        Frame right now:", FrameUSB.presence())
+}
+
+/// Process ids of the stand-in receiving rsync for `name`, which Tests/fake-ssh runs on this Mac.
+func receivers(_ name: String) -> [pid_t] {
+    let pgrep = Process(), out = Pipe()
+    pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+    pgrep.arguments = ["-f", "^rsync --server.*\(name)"]
+    pgrep.standardOutput = out
+    try? pgrep.run()
+    pgrep.waitUntilExit()
+    return String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").compactMap { pid_t($0) }
+}
+
+@MainActor func moreResumeTests() async {
+    print("Cable pulled during a single file")
+    let cut = makeQueue(limit: 10_000)
+    let cutFile = make("cut.bin", bytes: 60_000_000)
+    cut.add([cutFile], to: remote.path)
+    let piece = cut.items[0]
+    await wait { piece.sent > 5_000_000 }
+    cut.online = false
+    expect(piece.isPaused && cut.isPaused && !cut.isSending, "shows as paused straight away: \(piece.phase)")
+    await wait(5) { receivers("cut.bin").isEmpty && size(there(".frame-drop-partial/cut.bin")) > 0 }
+    let cutKept = size(there(".frame-drop-partial/cut.bin"))
+    expect(cutKept > 0, "keeps what arrived: \(cutKept) bytes")
+    cut.online = true
+    await wait { piece.bytesPerSecond > 0 || piece.isFinished }
+    expect(piece.bytesPerSecond > 3_000_000 && piece.bytesPerSecond < 20_000_000,
+           "after picking up, the speed is the cable's (limited to 10 MB/s here): \(Int(piece.bytesPerSecond / 1e6)) MB/s")
+    await wait { piece.isFinished }
+    expect(!cut.isPaused, "no longer paused once it carries on")
+    expect(piece.phase == .done && piece.resumeFrom == cutKept, "adds the rest to what arrived, from \(piece.resumeFrom) bytes: \(piece.phase)")
+    expect(same(cutFile, there("cut.bin")), "arrives intact")
+    expect(!files.fileExists(atPath: there(".frame-drop-partial").path), "the hidden folder is gone afterwards")
+
+    print("Cut off, picked up, then stopped and taken off the list")
+    let resumed = make("resumed.bin", bytes: 40_000_000)
+    cut.extraArguments = ["--bwlimit=10000"]
+    cut.add([resumed], to: remote.path)
+    let again = cut.items.last!
+    await wait { again.sent > 5_000_000 }
+    cut.online = false
+    await wait(5) { receivers("resumed.bin").isEmpty && size(there(".frame-drop-partial/resumed.bin")) > 0 }
+    let before = size(there(".frame-drop-partial/resumed.bin"))
+    cut.online = true
+    await wait { again.phase == .sending && again.sent > before + 5_000_000 }
+    cut.stop(again)
+    await wait(5) { receivers("resumed.bin").isEmpty }
+    let stoppedAt = size(there(".frame-drop-partial/resumed.bin"))
+    expect(again.phase == .stopped && stoppedAt > before, "stopping keeps what arrived both times: \(before) then \(stoppedAt) bytes")
+    expect(!files.fileExists(atPath: there("resumed.bin").path), "nothing under the real name")
+    cut.remove(again)
+    await wait(10) { !files.fileExists(atPath: there(".frame-drop-partial").path) }
+    expect(!files.fileExists(atPath: there(".frame-drop-partial").path) && !files.fileExists(atPath: there("resumed.bin").path),
+           "taking it off the list deletes it from the Frame completely")
+
+    print("A send that stops moving")
+    let stuck = makeQueue(limit: 10_000)
+    stuck.stallLimit = 2
+    let stuckFile = make("stuck.bin", bytes: 30_000_000)
+    stuck.add([stuckFile], to: remote.path)
+    let slow = stuck.items[0]
+    await wait { slow.sent > 3_000_000 }
+    let frozen = receivers("stuck.bin")
+    frozen.forEach { Darwin.kill($0, SIGSTOP) }
+    let started = Date()
+    await wait(10) { slow.phase != .sending }
+    expect(!frozen.isEmpty && Date().timeIntervalSince(started) < 4, "notices in about 2 seconds: \(slow.phase)")
+    stuck.extraArguments = []
+    await wait(20) { slow.isFinished }
+    expect(slow.phase == .done && same(stuckFile, there("stuck.bin")), "tries once more and finishes: \(slow.phase)")
+    expect(frozen.allSatisfy { Darwin.kill($0, 0) != 0 }, "the stuck rsync was made to stop")
+
+    let twiceFile = make("twice.bin", bytes: 30_000_000)
+    stuck.extraArguments = ["--bwlimit=10000"]
+    stuck.add([twiceFile], to: remote.path)
+    let twice = stuck.items[1]
+    await wait { twice.sent > 3_000_000 }
+    let firstFrozen = receivers("twice.bin")
+    firstFrozen.forEach { Darwin.kill($0, SIGSTOP) }
+    stuck.extraArguments = ["--bwlimit=1000"]  // slow enough to still be going when it's frozen again
+    var secondFrozen: [pid_t] = []
+    await wait(20) {
+        secondFrozen = twice.phase == .sending ? receivers("twice.bin").filter { !firstFrozen.contains($0) } : []
+        return !secondFrozen.isEmpty
+    }
+    try? await Task.sleep(for: .milliseconds(300))
+    secondFrozen.forEach { Darwin.kill($0, SIGSTOP) }
+    await wait(10) { twice.isFinished }
+    if case .failed(let message) = twice.phase {
+        expect(message.contains("stopped taking data"), "gives up the second time: \(message)")
+    } else { expect(false, "should give up the second time: \(twice.phase)") }
+    (firstFrozen + secondFrozen).forEach { Darwin.kill($0, SIGKILL) }
+    stuck.remove(twice)
+
+    print("Picking up turned off")
+    let fresh = makeQueue(limit: 10_000)
+    fresh.resumesFiles = { false }
+    let whole = make("whole.bin", bytes: 30_000_000)
+    fresh.add([whole], to: remote.path)
+    let wholeItem = fresh.items[0]
+    await wait { wholeItem.sent > 3_000_000 }
+    fresh.stop(wholeItem)
+    await wait { !fresh.isBusy }
+    try? await Task.sleep(for: .milliseconds(300))
+    expect(!files.fileExists(atPath: there(".frame-drop-partial/whole.bin").path) && !files.fileExists(atPath: there("whole.bin").path),
+           "keeps nothing from a stopped send")
+    // Left from when it was on: not used, and deleted once the send is done.
+    try! files.createDirectory(at: there(".frame-drop-partial"), withIntermediateDirectories: true)
+    try! Data(count: 1_000_000).write(to: there(".frame-drop-partial/whole.bin"))
+    fresh.extraArguments = []
+    fresh.retry(wholeItem)
+    await wait { wholeItem.isFinished }
+    expect(wholeItem.phase == .done && wholeItem.resumeFrom == 0 && same(whole, there("whole.bin")),
+           "sends the whole file: \(wholeItem.phase), from \(wholeItem.resumeFrom)")
+    await wait(10) { !files.fileExists(atPath: there(".frame-drop-partial").path) }
+    expect(!files.fileExists(atPath: there(".frame-drop-partial").path), "and deletes the part left from before")
+}
+
+/// Frame Drop is closed with sends that didn't finish, and opened again.
+@MainActor func unfinishedTests() async {
+    print("Unfinished sends after Frame Drop is reopened")
+    let record = root.appendingPathComponent("Unfinished sends.json")
+    let box = remote.appendingPathComponent("unfinished")
+    try! files.createDirectory(at: box, withIntermediateDirectories: true)
+    func launch() -> TransferQueue {
+        let queue = TransferQueue(ssh: SSH(executable: CommandLine.arguments[1]))
+        queue.isUnplugged = { false }
+        queue.unfinishedFile = record
+        queue.searchRoot = box.path
+        queue.headset = "frame-1"
+        return queue
+    }
+    func stopPartWay(_ queue: TransferQueue, _ url: URL, at bytes: Int64, merge: Bool = false) async -> Transfer {
+        queue.add([url], to: box.path)
+        let item = queue.items.last!
+        if merge {
+            await wait { if case .conflict = item.phase { return true }; return false }
+            queue.replaceExisting(item)
+        }
+        await wait { item.sent > bytes }
+        queue.stop(item)
+        await wait(5) { receivers(item.name).isEmpty }
+        return item
+    }
+    func saved() -> [UnfinishedSend] {
+        (try? Data(contentsOf: record)).flatMap { try? JSONDecoder().decode([UnfinishedSend].self, from: $0) } ?? []
+    }
+
+    let first = launch()
+    first.online = true
+    first.extraArguments = ["--bwlimit=10000"]
+    let file = make("left.bin", bytes: 30_000_000), moved = make("moved.bin", bytes: 20_000_000)
+    let folder = source.appendingPathComponent("Left folder"), merged = source.appendingPathComponent("Merged")
+    for name in ["a.bin", "b.bin", "c.bin"] { _ = make("Left folder/\(name)", bytes: 10_000_000) }
+    for name in ["a.bin", "b.bin"] { _ = make("Merged/\(name)", bytes: 10_000_000) }
+    try! files.createDirectory(at: box.appendingPathComponent("Merged"), withIntermediateDirectories: true)
+    try! Data("theirs".utf8).write(to: box.appendingPathComponent("Merged/keep.txt"))
+    _ = await stopPartWay(first, file, at: 5_000_000)
+    _ = await stopPartWay(first, moved, at: 3_000_000)
+    _ = await stopPartWay(first, folder, at: 15_000_000)
+    _ = await stopPartWay(first, merged, at: 5_000_000, merge: true)
+    expect(saved().map(\.name).sorted() == ["Left folder", "Merged", "left.bin", "moved.bin"], "remembers the four on the Mac: \(saved().map(\.name))")
+    first.online = false  // Frame Drop is closed
+
+    // The original moves while Frame Drop is closed, and a part it has no record of is on the Frame.
+    // Parts older than a minute, so the look through the Frame finds them as well as the record does.
+    try! files.removeItem(at: moved)
+    let strayOriginal = make("stray.bin", bytes: 3_000_000)
+    try! Data(contentsOf: strayOriginal).prefix(1_000_000).write(to: box.appendingPathComponent(".frame-drop-partial/stray.bin"))
+    for path in try! files.subpathsOfDirectory(atPath: box.path) where path.contains(".frame-drop-partial/") {
+        try! files.setAttributes([.modificationDate: Date().addingTimeInterval(-600)], ofItemAtPath: box.appendingPathComponent(path).path)
+    }
+    let kept = size(box.appendingPathComponent(".frame-drop-partial/left.bin"))
+
+    let second = launch()
+    second.online = true
+    await wait(10) { second.items.count >= 5 }
+    try? await Task.sleep(for: .milliseconds(300))
+    func back(_ name: String) -> Transfer? { second.items.first { $0.name == name } }
+    expect(second.items.count == 5, "brings back five, each once: \(second.items.map(\.name))")
+    guard let left = back("left.bin"), let gone = back("moved.bin"), let leftFolder = back("Left folder"),
+          let mergedBack = back("Merged"), let stray = back("stray.bin") else { return expect(false, "brings back each one") }
+    expect(second.items.allSatisfy { $0.phase == .stopped } && !second.canClear, "waiting for an answer, and Clear Finished leaves them")
+    expect(left.unfinished == .init(onFrame: kept, knowsOriginal: true) && left.canResume, "a file can be resumed: \(String(describing: left.unfinished)), \(kept) on the Frame")
+    expect(gone.unfinished?.knowsOriginal == true && !gone.canResume, "not if its original moved")
+    expect(leftFolder.isFolder && (leftFolder.unfinished?.onFrame ?? 0) >= 10_000_000 && leftFolder.canResume, "a folder: \(String(describing: leftFolder.unfinished))")
+    expect(mergedBack.wasMerged && mergedBack.canResume, "a folder that went into one already there")
+    expect(stray.unfinished == .init(onFrame: 1_000_000, knowsOriginal: false) && !stray.canResume
+           && stray.destination == box.path, "a part with no record shows, but can't be resumed")
+    expect(saved().count == 4, "still remembers the four while they're listed")
+
+    // Moved while Frame Drop is open: Resume doesn't start, and it asks for the original instead.
+    let elsewhere = source.appendingPathComponent("moved away.bin")
+    try! files.moveItem(at: file, to: elsewhere)
+    expect(!second.resume(left) && !left.canResume && left.phase == .stopped && left.unfinished != nil,
+           "Resume notices the original was moved, and offers Find Original")
+    try! files.moveItem(at: elsewhere, to: file)
+    second.checkOriginals()
+    expect(left.canResume, "and offers Resume again once it's back")
+    expect(second.resume(left), "Resume starts")
+    await wait { left.isFinished }
+    expect(left.phase == .done && left.resumeFrom == kept && same(file, box.appendingPathComponent("left.bin")),
+           "Resume picks up from \(left.resumeFrom) bytes: \(left.phase)")
+    expect(!second.locate(stray, at: file), "Find Original won't take a file with another name")
+    expect(second.locate(stray, at: strayOriginal), "takes one with the same name")
+    let found = second.items.first { $0.name == "stray.bin" }!
+    await wait { found.isFinished }
+    expect(found.phase == .done && found.resumeFrom == 1_000_000 && same(strayOriginal, box.appendingPathComponent("stray.bin")),
+           "and resumes from it, from \(found.resumeFrom) bytes: \(found.phase)")
+    for item in [gone, leftFolder, mergedBack] { second.discard(item) }
+    await wait(10) { !files.fileExists(atPath: box.appendingPathComponent(".frame-drop-partial").path)
+        && !files.fileExists(atPath: box.appendingPathComponent("Left folder").path)
+        && !files.fileExists(atPath: box.appendingPathComponent("Merged/.frame-drop-partial").path) }
+    expect(second.items.count == 2, "Delete from Frame takes them off the list")
+    expect(!files.fileExists(atPath: box.appendingPathComponent(".frame-drop-partial").path), "deletes the parts of single files")
+    expect(!files.fileExists(atPath: box.appendingPathComponent("Left folder").path), "deletes a folder it made, finished files too")
+    let rest = (try? files.contentsOfDirectory(atPath: box.appendingPathComponent("Merged").path)) ?? []
+    expect(rest.sorted() == ["a.bin", "keep.txt"] || rest.sorted() == ["keep.txt"],
+           "leaves what else is in a folder it merged into, deleting only the unfinished part: \(rest.sorted())")
+    expect(saved().isEmpty, "remembers nothing once they're dealt with: \(saved().map(\.name))")
+
+    let third = launch()
+    third.online = true
+    try? await Task.sleep(for: .seconds(1.5))
+    expect(third.items.isEmpty, "nothing comes back the next time")
+    try? files.removeItem(at: box)
 }
 
 /// Sends to a temporary folder on a plugged-in Frame, compares checksums, then deletes the folder.
@@ -438,6 +717,183 @@ func same(_ a: URL, _ b: URL) -> Bool { (try? Data(contentsOf: a)) == (try? Data
     expect(doomed.allSatisfy { $0.phase == .deleted(alreadyGone: false) }, "deletes a folder and two files: \(doomed.map(\.phase))")
     let left = await ssh.command("cd \(shellQuote(temp)) && ls -A | wc -l; ls -d 'big file.bin' 'single 1.txt'", "test").output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
     expect(left == ["20", "big file.bin", "single 1.txt"], "and nothing else: \(left)")
+    print("Picking up where it stopped")
+    func onFrame(_ script: String) async -> String {
+        await ssh.command("cd \(shellQuote(temp)) && { \(script); }", "test").output.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    func partial(_ name: String) async -> Int64 {
+        for _ in 0..<25 {
+            if let bytes = Int64(await onFrame("wc -c < \(shellQuote(".frame-drop-partial/" + name)) 2>/dev/null || echo 0")), bytes > 0 { return bytes }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return 0
+    }
+    func matches(_ url: URL, _ name: String) async -> Bool {
+        let mac = Process()
+        mac.executableURL = URL(fileURLWithPath: "/usr/bin/shasum")
+        mac.arguments = ["-a", "256", url.path]
+        let here = await run(mac, "test").output.prefix(64), there = await onFrame("sha256sum \(shellQuote(name))").prefix(64)
+        return here.count == 64 && here == there
+    }
+    let noHiddenFolder = "[ ! -e .frame-drop-partial ] && echo gone"
+
+    let stopped = make("stopped.bin", bytes: 300_000_000)
+    queue.add([stopped], to: temp)
+    let first = queue.items.last!
+    await wait(60) { first.sent > 120_000_000 }
+    queue.stop(first)
+    await wait { !queue.isBusy }
+    let kept = await partial("stopped.bin")
+    expect(kept > 100_000_000, "the Frame keeps what arrived: \(kept / 1_000_000) MB")
+    start = Date()
+    queue.retry(first)
+    await wait(60) { first.isFinished }
+    expect(first.phase == .done && first.resumeFrom == kept,
+           "picks up from \(first.resumeFrom / 1_000_000) MB, done in \(String(format: "%.1f", Date().timeIntervalSince(start))) s: \(first.phase)")
+    expect(await matches(stopped, "stopped.bin"), "matches the original")
+    expect(await onFrame(noHiddenFolder) == "gone", "the hidden folder is gone")
+
+    print("Cable pulled while the Frame was receiving")
+    // Its own connection, frozen while the Mac's side is killed, leaves rsync on the Frame waiting the way a pulled cable does.
+    let pulled = make("pulled.bin", bytes: 300_000_000)
+    let freeze = Process()
+    freeze.executableURL = URL(fileURLWithPath: "/bin/sh")
+    freeze.arguments = ["-c", """
+        /usr/bin/rsync -rlptW --partial-dir=.frame-drop-partial -e \(shellQuote("\(ssh.executable) -F \(shellQuote(ssh.configPath)) -o ControlPath=none")) \
+          \(shellQuote(pulled.path)) \(shellQuote("\(SSH.host):\(shellQuote(temp + "/"))")) >/dev/null 2>&1 &
+        r=$!; sleep 5; c=$(pgrep -P $r -x ssh) && kill -STOP $c && kill -KILL $r && echo $c
+        """]
+    let frozen = await run(freeze, "test").output.trimmingCharacters(in: .whitespacesAndNewlines)
+    let waiting = await onFrame("pgrep -f '^rsync --server.*[.]frame-drop-partial' | wc -l; find . -name '*pulled*' -size +50M -printf '%p %s\\n'")
+    let lines = waiting.split(separator: "\n")
+    expect(!frozen.isEmpty && (Int(lines.first ?? "") ?? 0) > 0 && lines.count == 2,
+           "rsync on the Frame is left waiting, holding its part: \(lines)")
+    start = Date()
+    queue.add([pulled], to: temp)
+    let second = queue.items.last!
+    await wait(60) { second.isFinished }
+    expect(second.phase == .done && second.resumeFrom > 100_000_000,
+           "stops it, then picks up from \(second.resumeFrom / 1_000_000) MB, done in \(String(format: "%.1f", Date().timeIntervalSince(start))) s: \(second.phase)")
+    expect(await matches(pulled, "pulled.bin"), "matches the original")
+    expect(await onFrame("pgrep -f '^rsync --server.*[.]frame-drop-partial' | wc -l; ls -A | grep -c '^[.]pulled' || true; \(noHiddenFolder)") == "0\n0\ngone",
+           "nothing left waiting or hidden")
+    if let pid = pid_t(frozen) { Darwin.kill(pid, SIGKILL) }
+
+    print("Cable pulled on the shared connection")
+    // Freezing the shared connection is the nearest thing to pulling the cable: nothing moves either way, and rsync
+    // on the Frame is left waiting. Plugging back in opens a new one while the old one is still stuck, which is how
+    // the Frame sees it until it gives up on the old one about 25 seconds later.
+    let cable = make("cable.bin", bytes: 300_000_000)
+    queue.add([cable], to: temp)
+    let fourth = queue.items.last!
+    await wait(60) { fourth.sent > 100_000_000 }
+    let findMaster = Process(), masterOut = Pipe()
+    findMaster.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+    findMaster.arguments = ["-P", String(getpid()), "-f", " -M -N "]
+    findMaster.standardOutput = masterOut
+    try? findMaster.run()
+    findMaster.waitUntilExit()
+    let master = pid_t(String(decoding: masterOut.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").first ?? "")
+    if let master { Darwin.kill(master, SIGSTOP) }
+    queue.online = false
+    expect(master != nil && fourth.isPaused && queue.isPaused, "shows as paused at once: \(fourth.phase)")
+    try? await Task.sleep(for: .seconds(2))
+    ssh.openSharedConnection()
+    queue.online = true
+    start = Date()
+    await wait(10) { fourth.isFinished }
+    if let master { Darwin.kill(master, SIGCONT) }  // it was told to quit when the new one opened, and now does
+    await wait(60) { fourth.isFinished }
+    expect(fourth.phase == .done && fourth.resumeFrom > 50_000_000,
+           "picks up from \(fourth.resumeFrom / 1_000_000) MB once it's back, done in \(String(format: "%.1f", Date().timeIntervalSince(start))) s: \(fourth.phase)")
+    expect(await matches(cable, "cable.bin"), "matches the original")
+    expect(await onFrame("pgrep -f '^rsync --server.*[.]frame-drop-partial' | wc -l; \(noHiddenFolder)") == "0\ngone",
+           "nothing left waiting or hidden")
+
+    print("Taking a stopped send off the list")
+    let dropped = make("dropped.bin", bytes: 300_000_000)
+    queue.add([dropped], to: temp)
+    let third = queue.items.last!
+    await wait(60) { third.sent > 80_000_000 }
+    queue.stop(third)
+    await wait { !queue.isBusy }
+    let firstPart = await partial("dropped.bin")
+    queue.retry(third)
+    await wait(60) { third.phase == .sending && third.sent > firstPart + 60_000_000 }
+    queue.stop(third)
+    await wait { !queue.isBusy }
+    try? await Task.sleep(for: .seconds(1))
+    let secondPart = await partial("dropped.bin")
+    expect(firstPart > 0 && secondPart > firstPart,
+           "keeps its part while it's listed, after picking up too: \(firstPart / 1_000_000) then \(secondPart / 1_000_000) MB")
+    queue.remove(third)
+    var after = ""
+    for _ in 0..<25 where after != "gone" {
+        try? await Task.sleep(for: .milliseconds(200))
+        after = await onFrame(noHiddenFolder + " || true")
+    }
+    let underRealName = await onFrame("[ -e dropped.bin ] && echo there || echo absent")
+    expect(after == "gone" && underRealName == "absent", "deletes its part once it's off the list")
+
+    print("Unfinished sends after Frame Drop is reopened")
+    queue.unfinishedFile = root.appendingPathComponent("Unfinished sends.json")
+    let behind = make("left behind.bin", bytes: 200_000_000)
+    queue.add([behind], to: temp)
+    let behindItem = queue.items.last!
+    await wait(60) { behindItem.sent > 60_000_000 }
+    queue.stop(behindItem)
+    await wait { !queue.isBusy }
+    let behindKept = await partial("left behind.bin")
+    // A part with no record that isn't the start of its original. The Frame's rsync checks the whole file
+    // when adding to one, so it should notice and send it again in full.
+    let wrong = make("wrong.bin", bytes: 30_000_000)
+    _ = await onFrame("head -c 5000000 /dev/zero > .frame-drop-partial/wrong.bin && touch -d '10 minutes ago' .frame-drop-partial/wrong.bin")
+    let reopened = TransferQueue(ssh: ssh)
+    reopened.unfinishedFile = queue.unfinishedFile
+    reopened.searchRoot = temp
+    reopened.headset = queue.headset
+    reopened.online = true
+    await wait(15) { reopened.items.count >= 2 }
+    let behindBack = reopened.items.first { $0.name == "left behind.bin" }, wrongBack = reopened.items.first { $0.name == "wrong.bin" }
+    expect(reopened.items.count == 2 && behindBack?.unfinished == .init(onFrame: behindKept, knowsOriginal: true)
+           && wrongBack?.unfinished == .init(onFrame: 5_000_000, knowsOriginal: false),
+           "finds both: \(reopened.items.map { "\($0.name) \(String(describing: $0.unfinished))" }), \(behindKept) kept")
+    if let behindBack, let wrongBack {
+        reopened.resume(behindBack)
+        await wait(60) { behindBack.isFinished }
+        expect(behindBack.phase == .done && behindBack.resumeFrom == behindKept, "Resume picks up from \(behindBack.resumeFrom / 1_000_000) MB: \(behindBack.phase)")
+        expect(await matches(behind, "left behind.bin"), "matches the original")
+        reopened.locate(wrongBack, at: wrong)
+        let found = reopened.items.first { $0.name == "wrong.bin" }!
+        await wait(60) { found.isFinished }
+        expect(found.phase == .done && found.resumeFrom == 5_000_000, "Find Original resumes from the part: \(found.phase)")
+        expect(await matches(wrong, "wrong.bin"), "a part that didn't match is sent again, so the file matches the original")
+    }
+    reopened.online = false
+
+    // Quit part-way, the way Frame Drop does when it closes, and opened again at once.
+    let quitting = make("quit part-way.bin", bytes: 200_000_000)
+    queue.add([quitting], to: temp)
+    let quitItem = queue.items.last!
+    await wait(60) { quitItem.sent > 60_000_000 }
+    queue.stopAll()
+    let quick = TransferQueue(ssh: ssh)
+    quick.unfinishedFile = queue.unfinishedFile
+    quick.searchRoot = temp
+    quick.headset = queue.headset
+    quick.online = true
+    await wait(15) { quick.items.contains { $0.name == "quit part-way.bin" } }
+    let quickBack = quick.items.first { $0.name == "quit part-way.bin" }
+    expect((quickBack?.unfinished?.onFrame ?? 0) > 50_000_000, "opened again straight away, it still finds the part: \(String(describing: quickBack?.unfinished))")
+    if let quickBack {
+        quick.resume(quickBack)
+        await wait(60) { quickBack.isFinished }
+        expect(quickBack.phase == .done && quickBack.resumeFrom > 50_000_000, "and picks up from \(quickBack.resumeFrom / 1_000_000) MB: \(quickBack.phase)")
+        expect(await matches(quitting, "quit part-way.bin"), "matches the original")
+    }
+    quick.online = false
+    queue.unfinishedFile = nil
+
     let removed = await ssh.command("rm -rf \(shellQuote(temp)) && [ ! -e \(shellQuote(temp)) ]", "test")
     expect(removed.status == 0, "temporary folder removed")
 }

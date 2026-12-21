@@ -26,7 +26,7 @@ Needs a Mac with Apple silicon and macOS 14 or later
 
 macOS asks because Frame Drop isn't signed with a paid Apple developer account.
 
-To update later, choose **Frame Drop › Check for Updates…** The window that opens also lets you have Frame Drop check each time it opens.
+To update later, choose **Frame Drop › Check for Updates…**, or turn on **Check for updates when Frame Drop opens** in **Frame Drop › Settings…**
 
 ## Connect your Steam Frame
 
@@ -41,7 +41,8 @@ If macOS asks whether Frame Drop can find devices on your local network, click *
 
 ## What it does
 
-- Sends files and whole folders, and carries on with the rest if the cable comes out
+- Sends files and whole folders, and picks up where it left off if the cable comes out, even after quitting
+- Sends from Finder too: right-click files or folders and choose **Send to Steam Frame** (turn it on in **Settings**)
 - Asks before replacing anything that's already on the headset
 - Shows the headset's battery and free space
 - Deletes files you sent, and makes new folders
@@ -82,7 +83,7 @@ Frame Drop is a native Swift app that uses the tools already on your Mac. The he
 
 ## Privacy
 
-Frame Drop only talks to your headset, over the cable. The one exception is checking for updates, which asks GitHub for the newest version. That only happens when you choose **Check for Updates…**, or each time Frame Drop opens if you turn that on. It's off at first. There are no accounts and no tracking.
+Frame Drop only talks to your headset, over the cable. The one exception is checking for updates, which asks GitHub for the newest version. That only happens when you choose **Check for Updates…**, or each time Frame Drop opens if you turn that on in **Settings**. It's off at first. There are no accounts and no tracking.
 
 Pairing creates a key on your Mac that can open files and run commands on the headset. To take it off the headset, choose **Headset › Unpair Headset…**
 

@@ -57,7 +57,7 @@ struct FrameDropApp: App {
         .defaultSize(width: 440, height: 520)
         .windowResizability(.contentMinSize)
         .commands {
-            CommandGroup(replacing: .appInfo) { AboutMenu(queue: AppModel.shared.queue, updates: AppModel.shared.updates) }
+            CommandGroup(replacing: .appInfo) { AboutMenu(updates: AppModel.shared.updates) }
             CommandMenu("Headset") {
                 HeadsetMenu(link: AppModel.shared.link, queue: AppModel.shared.queue, pairing: AppModel.shared.pairing,
                             requests: AppModel.shared.requests)
@@ -66,5 +66,10 @@ struct FrameDropApp: App {
 
         Window("Commands", id: "commands") { CommandsView(log: .shared).tint(.blue) }
             .defaultSize(width: 720, height: 460)
+
+        Window("Updates", id: "updates") { UpdatesView(updates: AppModel.shared.updates, queue: AppModel.shared.queue).tint(.blue) }
+            .windowResizability(.contentSize)
+            .defaultPosition(.center)
+            .commandsRemoved()  // opened from Check for Updates…, not the Window menu
     }
 }

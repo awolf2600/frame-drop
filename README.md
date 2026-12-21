@@ -26,7 +26,7 @@ Needs a Mac with Apple silicon and macOS 14 or later
 
 macOS asks because Frame Drop isn't signed with a paid Apple developer account.
 
-To update later, choose **Frame Drop › Check for Updates…** To have it check each time it opens, choose **Check for Updates When Frame Drop Opens** in the same menu.
+To update later, choose **Frame Drop › Check for Updates…** The window that opens also lets you have Frame Drop check each time it opens.
 
 ## Connect your Steam Frame
 

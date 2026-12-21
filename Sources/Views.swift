@@ -71,7 +71,10 @@ struct ContentView: View {
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { _ = send(urls) }
         }
-        .onDisappear { dismissWindow(id: "commands") }  // closing the main window quits the app
+        .onDisappear {  // closing the main window quits the app
+            dismissWindow(id: "commands")
+            dismissWindow(id: "updates")
+        }
         .sheet(isPresented: $pairing.isPresented) { PairingSheet(pairing: pairing, onRetry: pair) }
         .sheet(isPresented: $isTypingFolder) {
             FolderSheet(link: link, onChoose: choose)

@@ -36,7 +36,9 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
 
     /// For the updates window: finds out whether there's a newer version, without Sparkle's own windows.
     func check() {
-        guard let updater = controller?.updater, !updater.sessionInProgress else { return }
+        guard let updater = controller?.updater else { return status = .failed }
+        if updater.sessionInProgress { return }  // its answer will show here too
+        guard updater.canCheckForUpdates else { return status = .failed }  // Sparkle didn't start
         CommandLog.shared.note("Asks GitHub for the newest version of Frame Drop", detail: updater.feedURL?.absoluteString ?? "")
         status = .checking
         updater.checkForUpdateInformation()

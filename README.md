@@ -11,8 +11,8 @@ Drag files onto your Steam Frame from a Mac, over a USB-C cable.
 Needs a Mac with Apple silicon and macOS 14 or later
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
-  <img src="docs/window-light.png" width="510" alt="The Frame Drop window, sending a file to a connected Steam Frame">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/drop-dark.webp">
+  <img src="docs/drop-light.webp" width="536" alt="A file is dragged onto the Frame Drop window, which lights up. When it's dropped, the icon's arrow drops into the headset again and again while the file is sent to a connected Steam Frame.">
 </picture>
 
 </div>
@@ -26,7 +26,7 @@ Needs a Mac with Apple silicon and macOS 14 or later
 
 macOS asks because Frame Drop isn't signed with a paid Apple developer account.
 
-To update later, choose **Frame Drop › Check for Updates…**
+To update later, choose **Frame Drop › Check for Updates…** To have it check each time it opens, choose **Check for Updates When Frame Drop Opens** in the same menu.
 
 ## Connect your Steam Frame
 
@@ -48,6 +48,32 @@ If macOS asks whether Frame Drop can find devices on your local network, click *
 - Opens a terminal on the headset, and puts it to sleep, restarts it or shuts it down
 - Shows you every command it runs
 
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/conflict-dark.webp">
+  <img src="docs/conflict-light.webp" alt="A file that's already on the headset is dropped again. Frame Drop offers Replace, Keep Both and Skip, and Keep Both sends it as Level pack 2.zip.">
+</picture>
+If something with the same name is already there, choose whether to replace it, keep both or skip it.
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/delete-dark.webp">
+  <img src="docs/delete-light.webp" alt="The trash button next to a sent file is clicked. Frame Drop asks first, then deletes the file from the headset.">
+</picture>
+Delete something you sent from the headset. Frame Drop asks first.
+</td>
+</tr>
+</table>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/commands-dark.png">
+  <img src="docs/commands-light.png" alt="The Commands window, listing the ssh and rsync commands Frame Drop ran to check for room, send a file and delete one.">
+</picture>
+
+The Commands window lists every command as it runs. Click the terminal button in the window, or choose **Window › Commands**.
+
 ## How it works
 
 Frame Drop is a native Swift app that uses the tools already on your Mac. The headset shows up as a small network over the USB cable, and files are sent with `rsync` over SSH. A half-sent file never shows up as a finished one, and files that already arrived aren't sent again after an interruption.
@@ -56,7 +82,7 @@ Frame Drop is a native Swift app that uses the tools already on your Mac. The he
 
 ## Privacy
 
-Frame Drop only talks to your headset, over the cable. The one exception is **Check for Updates…**, which asks GitHub for the newest version, and only when you click it. There are no accounts and no tracking.
+Frame Drop only talks to your headset, over the cable. The one exception is checking for updates, which asks GitHub for the newest version. That only happens when you choose **Check for Updates…**, or each time Frame Drop opens if you turn that on. It's off at first. There are no accounts and no tracking.
 
 Pairing creates a key on your Mac that can open files and run commands on the headset. To take it off the headset, choose **Headset › Unpair Headset…**
 

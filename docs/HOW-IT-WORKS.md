@@ -79,4 +79,6 @@ The key has no passphrase. Anyone who copies it can sign in to your headset, ove
 
 ## Updates
 
-**Check for Updates…** uses [Sparkle](https://sparkle-project.org). It reads `appcast.xml` from the latest GitHub release, and only when you click it. Both the list and the download have to be signed with the right Ed25519 key, or Frame Drop refuses them.
+Updates use [Sparkle](https://sparkle-project.org), which reads `appcast.xml` from the latest GitHub release. It does that when you choose **Check for Updates…**, and each time Frame Drop opens if **Check for Updates When Frame Drop Opens** is turned on. That's off at first, and Sparkle's own schedule is always off. A check when it opens says nothing unless there's a newer version you haven't chosen to skip.
+
+Both the list and the download have to be signed with the right Ed25519 key, or Frame Drop refuses them.

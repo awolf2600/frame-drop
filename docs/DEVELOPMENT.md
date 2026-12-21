@@ -11,6 +11,7 @@ For what the app does under the hood, see [How Frame Drop works](HOW-IT-WORKS.md
 | `scripts/test.sh` | Tests transfers and pairing with a stand-in headset |
 | `scripts/test.sh --live` | Tests with a real headset that's plugged in and paired. It uses a temporary folder and deletes it afterward |
 | `scripts/release.sh "What changed"` | Tests, builds and publishes the current version |
+| `scripts/make-screenshots.sh` | Records the animations and pictures in `docs` with a stand-in headset. Needs `img2webp` (`brew install webp`) |
 
 ## Releasing a version
 
@@ -26,5 +27,5 @@ Releases are signed with a key at `~/.config/frame-drop/update-key`, which isn't
 | --- | --- |
 | `Sources` | The app |
 | `Tests` | The tests and the stand-in headset |
-| `scripts` | Building, testing, releasing, getting Sparkle, and drawing the app icon |
+| `scripts` | Building, testing, releasing, getting Sparkle, drawing the app icon, and recording the screenshots |
 | `docs` | These pages and the pictures in the README |

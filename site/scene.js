@@ -18,20 +18,25 @@ vec3 afloat(vec3 p, float far) {
   if (far > 0. && far < .5) { float x = far * 2., e = 16. * x * x * (1. - x) * (1. - x), t = space.y; float a = 8.6 * x + 1.2 + .35 * sin(t * .5); q += e * space.z * (vec3(-2., 6.5, 0) + vec3(4.4 * cos(a), 4.4 * sin(a), 1.4 * sin(t * .6 + x * 6.))); }  // in a loose loop
   return q;
 }`;
-// The stars in a direction. `px` is about how wide a point looks.
-export const stars = `
+// The stars in a direction. `px` is about how wide a point looks. The Milky Way behind them would take most of the time, so it's drawn only once, onto the inside of a cube.
+const band = `float across(vec3 d) { return dot(d, normalize(vec3(.50, .80, -.02))); }`;
+const haze = `
 float dice(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float noise(vec3 p) {
   vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0, 1);
   return mix(mix(mix(dice(i), dice(i + e.yxx), f.x), mix(dice(i + e.xyx), dice(i + e.yyx), f.x), f.y), mix(mix(dice(i + e.xxy), dice(i + e.yxy), f.x), mix(dice(i + e.xyy), dice(i + e.yyy), f.x), f.y), f.z);
 }
+vec3 haze(vec3 d) {
+  float b = across(d), band = exp(-b * b * 22.);
+  vec3 m = d * 5. + 40.; float cloud = noise(m) * .5 + noise(m * 2.1) * .27 + noise(m * 4.3) * .15 + noise(m * 8.7) * .08, dust = smoothstep(.45, .62, noise(m * 1.7 + 9.) * .65 + noise(m * 4.9) * .35) * exp(-b * b * 90.);
+  return mix(vec3(.030, .060, .165), vec3(.105, .050, .150), smoothstep(.3, .7, noise(m * .7 + 3.))) * band * smoothstep(.34, .8, cloud) * (1. - .85 * dust) * .16;
+}`;
+export const stars = `uniform samplerCube milky; ${band}
+float dice(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 stars(vec3 d, float t, float px, int layers) {
   vec3 a = abs(d); vec2 uv; float side;
   if (a.z >= a.x && a.z >= a.y) { uv = d.xy / a.z; side = d.z > 0. ? 0. : 1.; } else if (a.x >= a.y) { uv = d.yz / a.x; side = d.x > 0. ? 2. : 3.; } else { uv = d.xz / a.y; side = d.y > 0. ? 4. : 5.; }
-  float b = dot(d, normalize(vec3(.50, .80, -.02))), band = exp(-b * b * 22.);  // a faint Milky Way
-  vec3 m = d * 5. + 40.; float cloud = noise(m) * .5 + noise(m * 2.1) * .27 + noise(m * 4.3) * .15 + noise(m * 8.7) * .08, dust = smoothstep(.45, .62, noise(m * 1.7 + 9.) * .65 + noise(m * 4.9) * .35) * exp(-b * b * 90.);
-  vec3 c = mix(vec3(.030, .060, .165), vec3(.105, .050, .150), smoothstep(.3, .7, noise(m * .7 + 3.))) * band * smoothstep(.34, .8, cloud) * (1. - .85 * dust) * .16;
-  float n = 8.;
+  float b = across(d), band = exp(-b * b * 22.); vec3 c = texture(milky, d).rgb; float n = 8.;
   for (int i = 0; i < layers; i++, n *= 1.85) {
     vec2 q = uv * n, cell = floor(q); vec3 key = vec3(cell + 131.7, side * 17. + float(i) * 5.3 + 2.); float h = dice(key);
     if (h > mix(.16, .46, band)) continue;
@@ -42,6 +47,11 @@ vec3 stars(vec3 d, float t, float px, int layers) {
   return c;
 }`;
 export const shaders = {
+  // One side of the cube with the Milky Way on it.
+  milky: [`${head}void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(p, 0, 1); }`,
+  `${head}${band}${haze} uniform float side, wide; out vec4 o;
+void main() { vec2 q = gl_FragCoord.xy / wide * 2. - 1.; int i = int(side); vec3 d = i == 0 ? vec3(1, -q.y, -q.x) : i == 1 ? vec3(-1, -q.y, q.x) : i == 2 ? vec3(q.x, 1, q.y) : i == 3 ? vec3(q.x, -1, -q.y) : i == 4 ? vec3(q.x, -q.y, 1) : vec3(-q.x, -q.y, -1); o = vec4(haze(normalize(d)), 1); }`],
+
   solid: [`${head}${project}${decode}${lean}${afloat}
 layout(location = 0) in vec4 place; layout(location = 1) in vec4 c0; layout(location = 2) in vec4 c1; layout(location = 3) in vec4 c2; layout(location = 4) in vec4 c3; layout(location = 5) in vec4 c4;
 uniform vec3 low, span, glow, hinge[3]; uniform vec2 pulse; uniform vec4 share, shut; out vec3 color, near; out float far, reach;

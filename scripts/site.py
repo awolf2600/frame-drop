@@ -12,7 +12,7 @@ import datetime, hashlib, http.server, pathlib, re, subprocess, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 site = root / "site"
-files = ["app.js", "scene.js", "run.js", "style.css", "scene.bin.gz", "inside.bin.gz"]
+files = ["app.js", "scene.js", "run.js", "sound.js", "assets/music.mp3", "style.css", "scene.bin.gz", "inside.bin.gz"]
 
 
 def git(*words):

@@ -1,5 +1,6 @@
 :root { color-scheme: dark; font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
 * { box-sizing: border-box; margin: 0; }
+body { display: block; }  /* index.html hides it until this has loaded */
 html, body { height: 100%; overflow: hidden; background: #02030a; color: #fff; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
 
 #desktop { position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-tap-highlight-color: transparent; }
@@ -30,12 +31,12 @@ body.sent #file, body.sent #hint, body.sent #arrow { display: none; }
 #skip { position: fixed; z-index: 4; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); font: inherit; font-size: 14px; font-weight: 600; color: rgb(255 255 255 / .85); padding: 8px 16px; min-height: 36px; border: 0; border-radius: 99px; background: rgb(255 255 255 / .14); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: pointer; transition: opacity .3s, background .15s, visibility .3s; }
 #skip:hover { background: rgb(255 255 255 / .24); color: #fff; }
 #skip:focus-visible { outline: 3px solid #9cc8ff; outline-offset: 3px; }
-body.ended #skip, body.basic #skip { opacity: 0; visibility: hidden; }
+body:not(.drawn) #skip, body.ended #skip, body.basic #skip { opacity: 0; visibility: hidden; }
 /* What was on the page, dissolving into the ending. */
 #old { position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .6s ease-in-out; }
 #old.gone { opacity: 0; }
-#desktop { transition: opacity .6s ease-in-out; }
-body.early #desktop { opacity: 0; }
+#desktop { opacity: 0; transition: opacity .6s ease-in-out; }
+body.drawn #desktop { opacity: 1; }
 
 /* The name and the links come in one after another. */
 #ending { position: fixed; z-index: 3; left: max(5.2vw, env(safe-area-inset-left)); bottom: max(5.5vh, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
@@ -73,7 +74,7 @@ body.space #sky::before { opacity: 0; }
 body.space #play { width: 2.6em; margin-left: 0; opacity: 1; visibility: visible; transition-delay: .5s, .5s, .7s, 0s; }
 #play svg { width: 1.45em; height: 1.45em; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
 body.playing #ending, body.playing #ending.shown { pointer-events: none; }
-body.playing #ending.shown > * { opacity: 0; transition: opacity .35s; }
+body.playing #ending.shown > * { opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
 
 .buttons a { display: flex; align-items: center; gap: .5em; }
 .buttons a.main { background: #1f7bf2; }
@@ -84,12 +85,12 @@ body.playing #ending.shown > * { opacity: 0; transition: opacity .35s; }
 #ending .small { font-size: 12px; line-height: 1.45; color: rgb(214 224 245 / .72); }
 #ending .credit { margin-top: 7px; font-size: 11px; color: rgb(214 224 245 / .5); }
 #ending .small a { color: inherit; border-radius: 3px; white-space: nowrap; }
-.tall #ending .buttons { flex-wrap: wrap; justify-content: center; }
-@media (max-width: 430px) { .buttons a, .buttons button { font-size: 14px; padding: 9px 14px; } .buttons .extra button { padding: 0; } }
-@media (max-width: 430px) { #ending .buttons { --gap: 8px; gap: 8px; } .buttons .extra::before { margin: 0 2px; } }
-@media (max-width: 400px) { .buttons a { padding: 9px 10px; } }  /* so that all of them fit in one row, with the play button too */
-@media (max-width: 385px) { #ending .buttons a span { display: none; } #ending .buttons a:not(.main) svg { margin: 0; } }
-@media (max-width: 374px) { #ending .buttons { --gap: 6px; gap: 6px; } .buttons .extra::before { margin: 0; } }
+.tall #ending .buttons { justify-content: center; }  /* always in one row, also once the play button is there */
+@media (max-width: 480px) { .buttons a, .buttons button { font-size: 14px; padding: 9px 14px; } .buttons .extra button { padding: 0; } }
+@media (max-width: 480px) { #ending .buttons { --gap: 8px; gap: 8px; } .buttons .extra::before { margin: 0 2px; } }
+@media (max-width: 420px) { .buttons a { padding: 9px 10px; } }
+@media (max-width: 399px) { #ending .buttons a span { display: none; } #ending .buttons a:not(.main) svg { margin: 0; } }
+@media (max-width: 374px) { #ending .buttons { --gap: 5px; gap: 5px; } .buttons .extra::before { margin: 0; } }
 @media (max-height: 480px) { #hint { font-size: 12px; padding: 5px 10px; } #ending .buttons { --gap: 7px; gap: 7px; } .buttons .extra::before { margin: 0; } #ending .buttons a, #ending .buttons button { font-size: 13px; padding: 8px 12px; } #ending .extra button { padding: 0; } #ending .tagline { margin-bottom: 10px; } #ending .small { margin-top: 8px; font-size: 11px; } #ending .credit { margin-top: 4px; font-size: 10px; } }
 /* With less motion, nothing moves into place: it only fades in. */
 @media (prefers-reduced-motion: reduce) { #ending > *, #ending.shown > * { transform: none; transition: opacity .6s; transition-delay: 0s !important; } }
@@ -105,12 +106,18 @@ body.playing #ending.shown > * { opacity: 0; transition: opacity .35s; }
 #run .shield i.on { background: #cfe0ff; box-shadow: none; }
 #run .sent { text-align: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(214 224 245 / .8); }
 #run .sent b { color: #fff; }
+#run .sent p { white-space: nowrap; }
+@media (max-width: 370px) { #run .sent { font-size: 11px; } #run .shield i { width: 16px; } }
 #run .sent i { display: block; height: 4px; margin-top: 5px; border-radius: 9px; overflow: hidden; background: rgb(255 255 255 / .18); }
 #run .sent u { display: block; height: 100%; border-radius: 9px; background: #4d9bff; transform-origin: 0 50%; transform: scaleX(0); }
-#run .off { justify-self: end; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; color: #fff; background: rgb(255 255 255 / .15); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: pointer; }
-#run .off:hover { background: rgb(255 255 255 / .28); }
+#run .tools { justify-self: end; display: flex; gap: 8px; }
+#run .tools button { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; color: #fff; background: rgb(255 255 255 / .15); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: pointer; }
+#run .tools button:hover { background: rgb(255 255 255 / .28); }
 #run svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-#run .off svg { width: 20px; height: 20px; }
+#run .tools svg { width: 20px; height: 20px; }
+#run .horn { fill: currentColor; }
+#run .none, #run.quiet .waves { display: none; }
+#run.quiet .none { display: inline; }
 #run .aim, #run .lock { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; pointer-events: none; opacity: 0; will-change: transform; filter: drop-shadow(0 0 5px rgb(60 130 255 / .8)); }
 #run.live .aim { opacity: .95; color: #dbe8ff; }
 #run .aim circle { fill: currentColor; stroke: none; }
@@ -132,5 +139,8 @@ body.playing #ending.shown > * { opacity: 0; transition: opacity .35s; }
 #run::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 14vmin rgb(255 140 30 / .55); }
 #run.hit::after { animation: hit .7s ease-out; }
 @keyframes hit { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+/* On a phone these would be worked out again for every frame. */
+@media (pointer: coarse) { #run .aim, #run .lock { filter: none; } #run .tools button { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(70 80 110 / .55); } }
 @media (max-width: 600px) { #run .hud { grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; } #run .shield i { width: 13px; } #run .over { padding: 22px 16px 20px; } }
 @media (prefers-reduced-motion: reduce) { #run.shown .hud { transition-delay: .3s; } .buttons #play { transition: opacity .4s; } }
+#speed { position: fixed; z-index: 9; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: rgb(0 0 0 / .7); font: 12px ui-monospace, monospace; pointer-events: none; }

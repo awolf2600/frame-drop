@@ -239,7 +239,7 @@ function fromHeadset(c) { const back = v => [0, 1, 2].map(k => dot(space.body[k]
 
 // ---- Putting it on ----
 // While it floats, there's a game to play: the headset turns its back, the camera goes in between its straps to the lenses, and what's in them fills the page. run.js has the game.
-const ride = { p: 0, goal: 0, jump: null, full: false, lid: 0, mac: true, apart: [0, 0], poses: null, run: null, inside: null, loading: null, steps: [], wanted: false, warm: false,
+const ride = { targets: null, sound: null, p: 0, goal: 0, jump: null, full: false, lid: 0, mac: true, apart: [0, 0], poses: null, run: null, inside: null, loading: null, steps: [], wanted: false, warm: false,
   pose() {
     const { p } = this, k = clamp(p / 0.58), turn = k * k * k * (k * (k * 6 - 15) + 10), go = clamp((p - 0.18) / 0.36) ** 2; this.full = p >= 1; this.lid = settle(clamp(p / 0.27)); this.mac = p < 0.62; this.apart = p > 0 ? [1, smooth(0, 0.16, p)] : [0, 0]; this.turn = turn; if (!p) return;
     const [head, mac] = space.poses; this.poses = [add(head, [0, 0, 0, 0.24 * smooth(0, 0.5, p), -Math.PI * turn, 0]), add(mac, [95 * go, 2 * go, 30 * go, -0.26 * this.lid, 0.25 * go, -0.2 * go])];  // it turns to its right
@@ -288,32 +288,39 @@ function lensing(c) {
 }
 /** Gets the game ready in small steps while the headset floats, so that nothing stops moving for it. */
 function prepare() {
-  ride.loading ??= Promise.all([import('./run.js'), import('./run.js').then(m => m.loadInside(newest('inside.bin.gz')))]).then(([m, inside]) => {
+  ride.loading ??= Promise.all([import('./run.js'), import('./run.js').then(m => m.loadInside(newest('inside.bin.gz'))), import('./sound.js')]).then(([m, inside, { createSound }]) => {
+    const sound = createSound(newest('assets/music.mp3'));
     const now = gl, buffer = (kind, data) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); };
     ride.steps = [...Object.entries(m.runShaders).map(([name, [v, f]]) => () => { programs[name] = program(v, f); }), () => {
       const solid = gl.createVertexArray(); gl.bindVertexArray(solid); buffer(gl.ARRAY_BUFFER, inside.places); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, true, 0, 0);
       buffer(gl.ARRAY_BUFFER, inside.colors); for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.UNSIGNED_INT_2_10_10_10_REV, true, 8, i * 4); } buffer(gl.ELEMENT_ARRAY_BUFFER, inside.order);
       const lenses = gl.createVertexArray(); gl.bindVertexArray(lenses); buffer(gl.ARRAY_BUFFER, inside.faces); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, true, 0, 0); gl.bindVertexArray(null); ride.inside = { ...inside, solid, lenses };
-    }, () => { const all = sprite.w + pad * 2, tall = sprite.h + pad * 2, x = sprite.w / 2 + pad, h = 124; ride.run = m.createRun({ gl, programs, file: () => textures.file, crop: [(x - h / 2) / all, pad / tall, (x + h / 2) / all, (pad + h) / tall], calm, leave: takeOff }); },
-    () => { gl.bindFramebuffer(gl.FRAMEBUFFER, targets.many); gl.viewport(0, 0, 4, 4); ride.run.draw(using(state.view), bind, { focus: 30, px: 900 }); }]; if (now !== gl) ride.steps = [];
+    }, () => { const all = sprite.w + pad * 2, tall = sprite.h + pad * 2, x = sprite.w / 2 + pad, h = 124; ride.run = m.createRun({ gl, programs, file: () => textures.file, crop: [(x - h / 2) / all, pad / tall, (x + h / 2) / all, (pad + h) / tall], calm, leave: takeOff, sound }); ride.sound = sound; }, ...sound.steps(),
+    // The first time something's drawn is slow, so all of it is now: once for the way in, and once for the game.
+    () => rehearse(targets), () => rehearse(playTargets()), () => ride.run.begin()]; if (now !== gl) ride.steps = [];
   }).catch(error => { console.error(error); ride.loading = null; ride.wanted = false; document.body.classList.remove('playing'); });
+}
+function rehearse(to) {
+  if (!to) return; ride.run.rehearse(); gl.bindFramebuffer(gl.FRAMEBUFFER, to.many); gl.viewport(0, 0, 4, 4); gl.activeTexture(gl.TEXTURE0 + 3); gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.milky); gl.enable(gl.DEPTH_TEST);
+  if (to === targets) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 1); } ride.run.draw(using(state.view), bind, { focus: 30, px: 900 }); gl.disable(gl.STENCIL_TEST); gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to.many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.whole.frame); gl.blitFramebuffer(0, 0, to.w, to.h, 0, 0, to.w, to.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 function putOn() {
   if (!space.on || !model || ride.goal || ride.p > 0) return; prepare(); if (!ride.run || ride.steps.length || space.desk > 0.01) { ride.wanted = true; return; }
-  ride.wanted = false; ride.goal = 1; ride.run.begin(); ride.run.show(true); if (calm.matches) { ride.jump = 1; dissolveNext = true; } document.body.classList.add('playing'); ending.inert = true;
+  ride.wanted = false; ride.goal = 1; ride.run.begin(); ride.run.show(true); ride.sound.wake(); ride.sound.fly(); if (calm.matches) { ride.jump = 1; dissolveNext = true; } document.body.classList.add('playing'); ending.inert = true;
 }
 function takeOff() { if (!ride.goal) return; ride.goal = 0; ride.run.show(false); if (calm.matches) { ride.jump = 0; dissolveNext = true; } }
 /** Without the game, such as when the browser has lost its drawings. */
-function rideReset() { ride.run?.remove(); Object.assign(ride, { p: 0, goal: 0, jump: null, full: false, run: null, inside: null, loading: null, steps: [], wanted: false }); document.body.classList.remove('playing'); ending.inert = !ending.classList.contains('shown'); ride.pose(); }
-$('play').addEventListener('click', putOn);
+function rideReset() { ride.run?.remove(); Object.assign(ride, { targets: null, sound: null, p: 0, goal: 0, jump: null, full: false, run: null, inside: null, loading: null, steps: [], wanted: false }); document.body.classList.remove('playing'); ending.inert = !ending.classList.contains('shown'); ride.pose(); }
+$('play').addEventListener('click', () => { ride.sound?.wake(); putOn(); });
 function riding(step) {
-  if (ride.steps.length) { ride.steps.shift()(); }
+  if (ride.steps.length) { const one = ride.steps.shift(); if (one() === true) ride.steps.unshift(one); }
   if (ride.wanted) { if (space.on) putOn(); else ride.wanted = false; }
   if (space.on && !ride.loading && performance.now() / 1000 - space.at > 1.6) prepare();
   if (ride.jump === null && ride.p !== ride.goal) ride.p = ride.goal ? Math.min(1, ride.p + step / 3.3) : Math.max(0, ride.p - step / 2.7);
   // The name and the links wait until it's off, and has nearly turned back.
   if (!ride.goal && ride.p < 0.13 && document.body.classList.contains('playing')) { document.body.classList.remove('playing'); ending.inert = false; $('play').focus({ preventScroll: true }); }
-  if (ride.p > 0) ride.run.step(step, ride.p >= 1 && ride.goal === 1);
+  if (ride.p > 0) { ride.run.step(step, ride.p >= 1 && ride.goal === 1); ride.sound.wear(ride.p); }
 }
 float(0);
 /** Floating makes it half panic: its eyes stay wide open and dart around until it's back on the desk. Landing makes it squint. */
@@ -509,27 +516,47 @@ function drawDesktop(now, since, t) {
   gl.bindTexture(gl.TEXTURE_2D, textures.desk); gl.generateMipmap(gl.TEXTURE_2D);
 }
 
-/** Everything the size of the window: the picture, in more colors than a screen has, and smaller and smaller ones for the glare. */
-function resize() {
-  for (const t of targets?.all ?? []) { gl.deleteFramebuffer(t.frame); gl.deleteTexture(t.picture); }
-  if (targets) { gl.deleteFramebuffer(targets.many); for (const b of targets.buffers) gl.deleteRenderbuffer(b); }
-  const w = canvas.width, h = canvas.height, all = [];
+/** The Milky Way, on the six sides of a cube. */
+function drawMilky() {
+  const wide = 384, cube = gl.createTexture(), frame = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_CUBE_MAP, cube); gl.texStorage2D(gl.TEXTURE_CUBE_MAP, 1, gl.RGBA16F, wide, wide);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_CUBE_MAP, k, v);
+  const { p, at } = programs.milky; gl.useProgram(p); gl.uniform1f(at.wide, wide); gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.viewport(0, 0, wide, wide); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+  for (let i = 0; i < 6; i++) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, cube, 0); gl.uniform1f(at.side, i); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(frame); return cube;
+}
+/** The pictures that a frame is put together from: the scene itself, in more colors than a screen has, and smaller and smaller ones for the glare. `light` ones take half the memory, and can't tell how far away things are. */
+function makeTargets(w, h, light) {
+  const all = [];
   const target = (w, h) => {
-    const picture = gl.createTexture(), frame = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, picture); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h);
+    const picture = gl.createTexture(), frame = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, picture); gl.texStorage2D(gl.TEXTURE_2D, 1, light ? gl.R11F_G11F_B10F : gl.RGBA16F, w, h);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, picture, 0);
     const t = { picture, frame, w, h }; all.push(t); return t;
   };
   const whole = target(w, h), down = [], up = []; let a = w, b = h;
   for (let i = 0; i < 6; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); down.push(target(a, b)); up.push(target(a, b)); }
-  const many = gl.createFramebuffer(), buffers = [gl.createRenderbuffer(), gl.createRenderbuffer()], samples = Math.min(pace.size > 1 ? 2 : 4, gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES)[0] ?? 0);
+  const many = gl.createFramebuffer(), buffers = [gl.createRenderbuffer(), gl.createRenderbuffer()], colors = light ? gl.R11F_G11F_B10F : gl.RGBA16F, samples = Math.min((light ? pace.play : pace.size) > 1 ? 2 : 4, gl.getInternalformatParameter(gl.RENDERBUFFER, colors, gl.SAMPLES)?.[0] ?? 0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, many);
-  for (const [i, kind, place] of [[0, gl.RGBA16F, gl.COLOR_ATTACHMENT0], [1, gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT]]) {
+  for (const [i, kind, place] of [[0, colors, gl.COLOR_ATTACHMENT0], light ? [1, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT] : [1, gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT]]) {
     gl.bindRenderbuffer(gl.RENDERBUFFER, buffers[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, kind, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, buffers[i]);
   }
-  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('This browser cannot draw the scene');
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); targets = { all, whole, down, up, many, buffers, w, h };
+  const made = { all, whole, down, up, many, buffers, w, h, depth: light ? gl.DEPTH_ATTACHMENT : gl.DEPTH_STENCIL_ATTACHMENT }, works = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (!works) { dropTargets(made); return null; } return made;
 }
+function dropTargets(old) {
+  if (!old) return; for (const t of old.all) { gl.deleteFramebuffer(t.frame); gl.deleteTexture(t.picture); }
+  gl.deleteFramebuffer(old.many); for (const b of old.buffers) gl.deleteRenderbuffer(b);
+}
+function resize() {
+  dropTargets(targets); targets = makeTargets(canvas.width, canvas.height); if (!targets) throw new Error('This browser cannot draw the scene');
+}
+/** On a phone, the game gets its own, smaller pictures: everything in it moves too fast to miss the rest. */
+function playTargets() {
+  if (!coarse()) return null; const k = Math.min(1, Math.sqrt(1.1e6 / (canvas.width * canvas.height))) * sizes[pace.play], w = Math.round(canvas.width * k), h = Math.round(canvas.height * k);
+  if (ride.targets && (ride.targets.w !== w || ride.targets.h !== h)) { dropTargets(ride.targets); ride.targets = null; }
+  return ride.targets ??= gl.getExtension('EXT_color_buffer_float') ? makeTargets(w, h, true) : null;
+}
+const coarse = () => matchMedia('(pointer: coarse)').matches;
 /** Hands the model to the graphics card. */
 function upload() {
   const buffer = (kind, data) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); return b; };
@@ -555,22 +582,22 @@ function using(c) {
   return (name, values) => {
     const { p, at } = programs[name]; gl.useProgram(p);
     for (const [key, v] of Object.entries({ at: c.at, r: c.r, u: c.u, f: c.f, lens: [c.lens[0] / 2, c.lens[1] / 2], ...values })) {
-      const place = at[key] ?? at[key + '[0]']; if (place === undefined) continue;
+      const place = at[key] ?? at[key + '[0]']; if (place === undefined) continue; if (key === 'milky') { gl.uniform1i(place, v); continue; }
       if (typeof v === 'number') gl.uniform1f(place, v); else gl[at[key + '[0]'] ? 'uniform3fv' : `uniform${v.length}fv`](place, v);
     }
   };
 }
 const bind = (unit, kind, texture, name, sampler) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, texture); gl.uniform1i(programs[name].at[sampler], unit); };
 function drawView(c, t, now, [shape, gaze, mood = [0, 0, 1]] = eyes(t)) {
-  const { whole, down, up, many, w, h } = targets;
-  const use = using(c), { full, lid } = ride, seen = ride.mac;
+  const { full, lid } = ride, seen = ride.mac, { whole, down, up, many, w, h, depth } = full && playTargets() || targets, use = using(c);
+  if (ride.p > 0) ride.run?.ready();
   gl.bindFramebuffer(gl.FRAMEBUFFER, many); gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.clearColor(0.0016 * c.wake, 0.0024 * c.wake, 0.0056 * c.wake, 300); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-  const loose = t >= 0 && space.at !== null, away = [loose ? space.sky * (1 - smooth(0.74, 0.88, ride.p)) : 0, calm.matches ? 40 : now % 3600, loose ? space.slack || 1e-6 : 0], floats = { body: space.body.flat(), split, space: away, px: c.lens[1] / Math.min(innerHeight, h) * 0.72 };
+  const loose = t >= 0 && space.at !== null, away = [loose ? space.sky * (1 - smooth(0.74, 0.88, ride.p)) : 0, calm.matches ? 40 : now % 3600, loose ? space.slack || 1e-6 : 0], floats = { body: space.body.flat(), split, space: away, px: c.lens[1] / Math.min(innerHeight, h) * 0.72 }; gl.activeTexture(gl.TEXTURE0 + 3); gl.bindTexture(gl.TEXTURE_CUBE_MAP, textures.milky);
   const { hinge, shut, turn } = closing(lid), mac = (scene?.mac ?? [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]).map((v, i) => turn(v, !i)).map((v, i) => !loose ? v : i ? turned(4, v) : moved(4, v)).flat();
   if (full) ride.run.draw(use, bind, { focus: c.focus, px: h }); else {
   if (away[0] > 0) {
     const shot = space.streak, k = shot ? (now - shot.began) / 0.75 : 2, end = (n) => [0, 1].map(i => (shot.at[i] + shot.way[i] * n) * c.lens[1] / 2);
-    gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null); use('sky', { ...floats, tall: state.tall ? 1 : 0, focus: c.focus, streak: k < 1 ? [...end(k * 0.8), ...end(Math.max(0, k * 0.8 - 0.35))] : [0, 0, 1, 1], flash: k < 1 ? Math.sin(k * Math.PI) : 0 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null); use('sky', { ...floats, milky: 3, tall: state.tall ? 1 : 0, focus: c.focus, streak: k < 1 ? [...end(k * 0.8), ...end(Math.max(0, k * 0.8 - 0.35))] : [0, 0, 1, 1], flash: k < 1 ? Math.sin(k * Math.PI) : 0 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST);
   }
   if (seen) { gl.bindVertexArray(null); use('display', { mac, half_: [W / 200, H / 200], more: 1 + (state.tall || innerWidth > innerHeight * 1.8 ? 0.1 * (1 - smooth(leave, leave + 0.5, t)) : 0), bright: mix(1, 1.5, c.wake) * (1 - smooth(0.72, 0.98, lid)) }); bind(0, gl.TEXTURE_2D, textures.desk, 'display', 'desk'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   if (model && t >= 0) {
@@ -582,7 +609,7 @@ function drawView(c, t, now, [shape, gaze, mood = [0, 0, 1]] = eyes(t)) {
       if (lid) { gl.bindVertexArray(null); use('lid', { mac: [moved(4, turn(hinge.slice(0, 3), true)), turned(4, unit(scene.mac[1])), turned(4, turn(hinge.slice(3, 6))), turned(4, turn(hinge.slice(6)))].flat() }); gl.drawArrays(gl.TRIANGLES, 0, 36); } }
     if (ride.p > 0) drawInside(use);
     const list = key => scene.lights.flatMap(l => l[key]);
-    if (!(ride.p > 0) || glassy()) { use('glass', { low: scene.low, span: scene.span, warp, shape: shape.slice(0, 4), layer, la: list('at'), lx: list('x'), ly: list('y'), lc: list('color'), wake: c.wake, bright: shape[4], height: scene.height, gaze, mood, lean, ...floats, from: (loose ? fromHeadset(c) : c).at });
+    if (!(ride.p > 0) || glassy()) { use('glass', { milky: 3, low: scene.low, span: scene.span, warp, shape: shape.slice(0, 4), layer, la: list('at'), lx: list('x'), ly: list('y'), lc: list('color'), wake: c.wake, bright: shape[4], height: scene.height, gaze, mood, lean, ...floats, from: (loose ? fromHeadset(c) : c).at });
     bind(1, gl.TEXTURE_2D_ARRAY, model.ground, 'glass', 'floor_'); gl.bindVertexArray(model.glass); gl.drawElements(gl.TRIANGLES, scene.glass, gl.UNSIGNED_INT, 0); }
     const below = loose ? space.below : 0, solid = loose ? space.desk : 1; if (solid > 0) {
     if (solid < 1) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, solid); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
@@ -598,25 +625,30 @@ function drawView(c, t, now, [shape, gaze, mood = [0, 0, 1]] = eyes(t)) {
     if (ride.p > 0) drawThrough(use, h, c.focus);
   }
   }
-  gl.disable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.frame); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_STENCIL_ATTACHMENT]);
+  gl.disable(gl.DEPTH_TEST); gl.invalidateFramebuffer(gl.FRAMEBUFFER, [depth]);  // a phone would save it otherwise
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, many); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, whole.frame); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
   const fill = (name, target, pictures, values) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target?.frame ?? null); gl.viewport(0, 0, target?.w ?? w, target?.h ?? h); use(name, values);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target?.frame ?? null); gl.viewport(0, 0, target?.w ?? canvas.width, target?.h ?? canvas.height); use(name, values);
     Object.entries(pictures).forEach(([key, t], i) => bind(i, gl.TEXTURE_2D, t.picture, name, key)); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   down.forEach((d, i) => fill('shrink', d, { from: i ? down[i - 1] : whole }, { px: [1 / d.w, 1 / d.h] }));
   for (let i = down.length - 2; i >= 0; i--) fill('grow', up[i], { below: i === down.length - 2 ? down[i + 1] : up[i + 1], same: down[i] }, { px: [1 / up[i].w, 1 / up[i].h] });
-  fill('finish', null, { scene: whole, bloom: up[0] }, { ...lensing(c), size: [w, h], seed: now * 60 % 61, look: c.look, blur: c.blur * (1 - 0.7 * away[0]) / c.lens[1] * h, focus: c.focus }); gl.activeTexture(gl.TEXTURE0);
+  fill('finish', null, { scene: whole, bloom: up[0] }, { ...lensing(c), size: [canvas.width, canvas.height], seed: now * 60 % 61, look: c.look, blur: c.blur * (1 - 0.7 * away[0]) / c.lens[1] * h, focus: c.focus }); gl.activeTexture(gl.TEXTURE0);
 }
 
 // ---- Keeping up ----
 // A slow machine gets a less sharp picture, down to one that it can move smoothly. And when hardly anything moves, it's drawn less often.
-const sizes = [1, 0.8, 0.62, 0.48], pace = { size: 0, usual: 16.7, gaps: [], wait: 30, falling: false, good: 0, tries: 0, full: false, busy: 0, drawn: 0, idle: 0, idles: [] };
+const sizes = [1, 0.8, 0.62, 0.48], pace = { size: 0, play: 0, usual: 16.7, gaps: [], wait: 30, falling: false, good: 0, tries: 0, full: false, busy: 0, drawn: 0, idle: 0, idles: [] };
 for (const kind of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'keydown', 'dragover', 'drop']) addEventListener(kind, () => { pace.busy = performance.now() / 1000 + 1.2; }, { capture: true, passive: true });
 /** Learns from how long the frames take, in milliseconds. */
 function keepUp(gap) {
   if (pace.wait > 0 || gap > 1500) { pace.wait--; pace.gaps = []; return; }
-  pace.gaps.push(gap); if (pace.gaps.length < 14) return;
+  pace.gaps.push(gap);
+  if (ride.targets && ride.full) {  // the game has pictures of its own, which never grow back while someone's flying
+    if (pace.gaps.length < 24) return; const late = pace.gaps.filter(v => v > pace.usual * 1.35).length; pace.gaps = [];
+    if (late > 7 && pace.play < sizes.length - 1) { pace.play++; pace.wait = 6; } return;
+  } if (pace.gaps.length < 14) return;
   const typical = pace.gaps.sort((a, b) => a - b)[7], limit = Math.max(21, pace.usual * 1.35), now = pace.size; pace.gaps = [];
   if (typical > limit) {
     pace.good = 0; pace.size = Math.min(sizes.length - 1, now + (typical > limit * 2.2 ? 2 : 1)); pace.falling = pace.size !== now;
@@ -629,7 +661,7 @@ function keepUp(gap) {
 /** How long the picture may stay as it is, in seconds. */
 function patience(now, t) {
   if (ride.p > 0 || ride.goal || ride.wanted || ride.steps.length) return 0;
-  if (!model || dirty || state.hold || dissolveNext || now < pace.busy || pace.falling || pace.size && pace.tries < 3) return 0;
+  if (!model || !curtain.up || dirty || state.hold || dissolveNext || now < pace.busy || pace.falling || pace.size && pace.tries < 3) return 0;
   if (state.phase === 'waiting') return state.hover > 0 || state.near > 0.002 ? 0 : 0.5;
   if (state.phase !== 'sent' || t < arrived + 0.6 || now - state.dropped < state.quiet + 0.2 && !state.ended) return 0;
   if (space.at !== null && (!space.on || now - space.at < 3.2) || space.landed !== null && now - space.landed < 3.8 || space.streak && now - space.streak.began < 0.9) return 0;
@@ -662,7 +694,7 @@ function tick(ms) {
   // The camera waits for the scene to load, while the file finishes pouring in.
   if (since > leave - 0.02 + state.late && !model && !state.hold && !still && !state.ended) state.late = since - leave + 0.02;
   $('wait').hidden = !(since >= 0 && !model && state.late > 0.6);
-  if (state.early && model) { state.early = false; document.body.classList.remove('early'); }  // it was skipped before the scene had loaded, so now that comes in
+  if (state.early && !model) return; state.early = false;  // it was skipped before the scene had loaded, so there's nothing to show until then
   const t = since - state.late;
 
   if (state.phase === 'returning') {
@@ -689,6 +721,14 @@ function tick(ms) {
     if (dissolveNext) { dissolveNext = false; dissolve(); if (ride.jump !== null) { ride.p = ride.jump; ride.jump = null; } }
   }
   if (since >= 0 && !still && t > links && model) showEnding();
+  if (!curtain.up) raise();
+}
+/** The canvas stays hidden until what's on it is right, and the graphics card is done with it. Otherwise some browsers show what was on it before. */
+const curtain = { up: false, sync: null, frames: 0, words: 0 };
+function raise() {
+  curtain.sync ??= gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+  if (gl.clientWaitSync(curtain.sync, 0, 0) === gl.TIMEOUT_EXPIRED || ++curtain.frames < 3) return;
+  gl.deleteSync(curtain.sync); curtain.up = true; document.body.classList.add('drawn'); if (curtain.words) { clearTimeout(curtain.words); curtain.words = 0; showEnding(); }
 }
 function showEnding() { if (ending.classList.contains('shown')) return; ending.classList.add('shown'); ending.inert = false; document.body.classList.add('ended'); }
 /** Lays a copy of what's just been drawn over the page, and fades it away. */
@@ -705,9 +745,11 @@ function finish() {
     // Drawn again first, since a picture on the page can only be copied right after it's drawn.
     drawView(state.view ?? toRoom(before()), state.view ? performance.now() / 1000 - state.dropped - state.late : -1, performance.now() / 1000);
     dissolve();
-  } else { state.early = true; document.body.classList.add('early'); }
+  } else { state.early = true; Object.assign(curtain, { up: false, sync: null, frames: 0 }); document.body.classList.remove('drawn'); }
   Object.assign(state, { phase: 'sent', shown: false, over: false, hover: 0, auto: undefined, late: 0, blink: 0, poured: false, quiet: 9, join: 0.375, dropped: performance.now() / 1000 - arrived - 2 }); state.from ??= toRoom(before()); dirty = true;
-  document.body.classList.add('sent'); const wasHere = document.activeElement === skip; showEnding(); if (wasHere) ending.querySelector('a').focus({ preventScroll: true });
+  document.body.classList.add('sent'); const wasHere = document.activeElement === skip;
+  if (!gl && !model) { curtain.words = setTimeout(() => { curtain.words = 0; showEnding(); }, 900); return; }  // on a new visit, the words come in with the scene, unless that takes long
+  showEnding(); if (wasHere) ending.querySelector('a').focus({ preventScroll: true });
 }
 skip.addEventListener('click', finish);
 addEventListener('keydown', e => { if (e.key === 'Escape' && gl && state.phase !== 'dragging') finish(); });
@@ -797,13 +839,13 @@ function drop(at) {
 $('again').addEventListener('click', () => {
   ending.classList.remove('shown'); ending.inert = true; $('old')?.remove();
   Object.assign(state, { phase: 'waiting', over: false, hover: 0, near: 0, shown: true, auto: undefined, from: null, view: null, ended: false, early: false, local: null }); Object.assign(ride, { p: 0, goal: 0, wanted: false }); gravityReset(); space.landed = null; Object.assign(pet, { at: null, held: false, on: false, rub: 0, joy: false, face: null }); canvas.style.cursor = ''; fit();
-  document.body.classList.remove('sent', 'over', 'dragging', 'ended', 'early'); setTimeout(() => { if (state.phase === 'waiting') hint.classList.add('shown'); }, 300); handle.focus({ preventScroll: true });
+  document.body.classList.remove('sent', 'over', 'dragging', 'ended'); setTimeout(() => { if (state.phase === 'waiting') hint.classList.add('shown'); }, 300); handle.focus({ preventScroll: true });
 });
 
 // ---- Start ----
 /** Sharp, but never so many pixels that it stutters. */
 function sharpen() {
-  const k = Math.min(devicePixelRatio || 1, Math.sqrt((matchMedia('(pointer: coarse)').matches ? 1.7e6 : 3.2e6) / (innerWidth * innerHeight))) * sizes[pace.size];
+  const k = Math.min(devicePixelRatio || 1, Math.sqrt((coarse() ? 1.7e6 : 3.2e6) / (innerWidth * innerHeight))) * sizes[pace.size];
   canvas.width = Math.round(innerWidth * k); canvas.height = Math.round(innerHeight * k);
 }
 function fit() {
@@ -820,7 +862,7 @@ async function setUp() {
     rideReset(); targets = model = null; programs = { piece: program(vertexPiece, fragmentPiece) }; for (const [name, [v, f]] of Object.entries(shaders)) programs[name] = program(v, f);
     const [shaped, pen] = sheet(win.w, win.h); pen.roundRect(0, 0, win.w, win.h, 32); pen.clip(); pen.drawImage(hover, 0, 0);
     textures = { base: texture(drawBase(idle)), hover: texture(shaped), icon: texture(icons), transfer: texture(transfer), file: texture(drawFile(file, false)), lifted: texture(drawFile(file, true)),
-      spill: texture(spillSheet), desk: texture({}, W, H, 12) };
+      spill: texture(spillSheet), desk: texture({}, W, H, 12), milky: drawMilky() };
     deskFrame = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, deskFrame);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, textures.desk, 0); resize(); dirty = true;
   };
@@ -831,6 +873,12 @@ async function setUp() {
 let been = false; try { been = localStorage.getItem('usb2frame') === 'sent'; } catch {}
 fit(); addEventListener('resize', fit); if (been) finish();  // whoever has already sent the file goes straight to the desk; the restart button brings the start back
 if (location.hash === '#test') window.test = { ride, putOn, takeOff, pace, state, drop, finish, pet, space, turnGravity, onHeadset, TALL, window: () => { const p = new Uint8Array(win.w * win.h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, deskFrame); gl.readPixels(win.x, win.y, win.w, win.h, gl.RGBA, gl.UNSIGNED_BYTE, p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); let t = ''; for (let i = 0; i < p.length; i += 32768) t += String.fromCharCode(...p.subarray(i, i + 32768)); return btoa(t); }, shown: () => ({ model: !!model, scene: !!scene }) };
+// With #speed at the end of the address, it shows how smoothly it runs. That's for phones, which have nothing else to show it.
+if (location.hash === '#speed') {
+  const box = document.body.appendChild(document.createElement('p')); box.id = 'speed'; let gaps = [], old = 0, worst = 0;
+  const watch = ms => { requestAnimationFrame(watch); if (old) { gaps.push(ms - old); worst = Math.max(worst, ms - old); } old = ms; if (gaps.length < 60) return; const all = gaps.reduce((a, b) => a + b), late = gaps.filter(v => v > 25).length, t = ride.full && ride.targets || targets;
+    box.textContent = `${Math.round(60000 / all)} per second · ${late} of 60 late · longest ${Math.round(worst)} ms · ${t?.w}×${t?.h}`; gaps = []; worst = 0; }; requestAnimationFrame(watch);
+}
 // If it can't be drawn here, the name and the links are still there.
-const plain = error => { console.error(error); gl = null; document.body.classList.add('basic', 'sent'); ending.classList.add('shown'); ending.inert = false; };
+const plain = error => { console.error(error); gl = null; clearTimeout(curtain.words); document.body.classList.add('basic', 'sent'); ending.classList.add('shown'); ending.inert = false; };
 loadScene(newest('scene.bin.gz')).then(s => { scene = s; }).catch(plain); setUp().catch(plain);

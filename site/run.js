@@ -10,7 +10,7 @@ const dice = seed => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(see
 
 // ---- The trench, which runs along z. Its floor is at 0 and its rims are at `tall`. ----
 const wide = 9, tall = 14, long = 48, ahead = 9, end = long * 61, port = { y: 6.8, w: 9.6, h: 3.7 };
-const pace = 62, behind = 14, total = 92.4, shields = 5;
+const pace = 62, behind = 14, shields = 5, total = 1.5;  // `total` is in GB: what USB 2 moves during the flight, at the 39 MB/s that usb2frame reached in testing
 const blue = [0.16, 0.42, 1], amber = [1, 0.50, 0.10], pale = [0.62, 0.82, 1];
 
 // ---- Shaders ----
@@ -289,9 +289,9 @@ function createBattle(many) {
 }
 
 // ---- The game ----
-export function createRun({ gl, programs, file, crop, calm, leave }) {
+export function createRun({ gl, programs, file, crop, calm, leave, sound }) {
   const box = document.createElement('section'); box.id = 'run'; box.setAttribute('aria-label', 'Trench run'); box.tabIndex = -1; box.hidden = true;
-  box.innerHTML = `<div class="hud"><div class="shield" role="img"></div><div class="sent"><p><b></b> of ${total} MB</p><i><u></u></i></div><button class="off" type="button" aria-label="Exit" title="Exit (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div>
+  box.innerHTML = `<div class="hud"><div class="shield" role="img"></div><div class="sent"><p><b></b> of ${total} GB</p><i><u></u></i></div><div class="tools"><button class="mute" type="button" aria-label="Sound" title="Sound (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M4 9.5H7.5L12 5.5V18.5L7.5 14.5H4Z"/><path class="waves" d="M15.5 9.2A4 4 0 0 1 15.5 14.8M18.2 6.6A7.6 7.6 0 0 1 18.2 17.4"/><path class="none" d="M16 9.5L21 14.5M21 9.5L16 14.5"/></svg></button><button class="off" type="button" aria-label="Exit" title="Exit (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div></div>
 <svg class="aim" viewBox="-40 -40 80 80" aria-hidden="true"><path class="free" d="M-22 -12V-22H-12M12 -22H22V-12M22 12V22H12M-12 22H-22V12"/><circle r="2.2"/></svg><svg class="lock" viewBox="-40 -40 80 80" aria-hidden="true"><path d="M0 -26L26 0L0 26L-26 0Z"/></svg>
 <p class="say" role="status"></p><div class="over" hidden><h2></h2><p></p><div class="buttons"><button class="main" type="button">Fly again</button><button class="out" type="button">Exit</button></div></div>`;
   document.body.append(box); const $ = s => box.querySelector(s), aimMark = $('.aim'), lockMark = $('.lock'), say = $('.say'), over = $('.over');
@@ -302,7 +302,7 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
     layout.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, at); if (each) gl.vertexAttribDivisor(i, 1); at += n * 4; }); gl.bindVertexArray(null); return { v, b, count: 0, i: -1 };
   };
   const most = 420, solid = list => { const v = vao(new Float32Array(list), [3, 3, 3, 2]); v.count = list.length / 11; return v; };
-  const models = { ship: solid(ship()), turret: solid(turret()), port: solid(socket()), fleet: [ship(1), prongs(), cruiser(0), cruiser(1)].map(solid) }, pieces = Array.from({ length: ahead }, () => vao(most * 48, [4, 4, 4], true, gl.DYNAMIC_DRAW)), glowing = new Float32Array(12 * most), glows = vao(glowing.byteLength, [4, 4, 4], true, gl.DYNAMIC_DRAW);
+  const models = { ship: solid(ship()), turret: solid(turret()), port: solid(socket()), fleet: [ship(1), prongs(), cruiser(0), cruiser(1)].map(solid) }, pieces = Array.from({ length: ahead }, () => vao(most * 48, [4, 4, 4], true, gl.DYNAMIC_DRAW)), glowing = new Float32Array(12 * most), glows = Array.from({ length: 3 }, () => vao(glowing.byteLength, [4, 4, 4], true, gl.DYNAMIC_DRAW));  // one to fill while the others may still be in use
 
   const battle = createBattle(calm.matches ? 2 : innerWidth < 700 ? 4 : 6);
   let level, g, seed = 1; const pointer = { x: 0, y: 0.1, held: false, keys: new Set(), touch: false, last: null };
@@ -336,11 +336,11 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
   function start(z = 0) {
     if (!z) { seed = 1 + Math.floor(Math.random() * 1e6); level = plan(dice(seed)); } for (const p of pieces) p.i = -1;
     for (const b of level.beams) b.hit = false; for (const t of level.turrets) Object.assign(t, { alive: true, wait: 0.8 + Math.random() * 0.9, warn: 0 });
-    g = { z, x: g?.x ?? 0, y: g?.y ?? 6.5, vx: 0, vy: 0, clock: g?.clock ?? 0, fast: pace, mode: 'fly', shield: shields, safe: 0, hurt: 0, shot: 0, side: 1, shots: [], bolts: [], sparks: [], lamps: [], downed: 0, taken: 0, began: 0, lock: null, charge: 0, climb: 0, bright: z ? 0 : 1, tip: 0, last: z, over: 0, time: 0, aiming: 0 };
+    g = { z, x: g?.x ?? 0, y: g?.y ?? 6.5, vx: 0, vy: 0, lean: 0, clock: g?.clock ?? 0, fast: pace, mode: 'fly', shield: shields, safe: 0, hurt: 0, shot: 0, side: 1, shots: [], bolts: [], sparks: [], lamps: [], downed: 0, taken: 0, began: 0, lock: null, charge: 0, climb: 0, bright: z ? 0 : 1, tip: 0, last: z, over: 0, time: 0, aiming: 0 };
     battle.start([g.x, g.y, g.z]); lay(99); over.hidden = true; box.classList.remove('done');
   }
   const mark = [0, 1000, 1850];  // where it goes on from after a crash
-  function again() { const from = g.mode === 'won' ? 0 : g.mode === 'missed' ? end - 700 : mark.filter(m => m <= g.z).pop(), time = g.mode === 'won' ? 0 : g.time; start(from); g.time = time; g.safe = 2; box.focus({ preventScroll: true }); }
+  function again() { const from = g.mode === 'won' ? 0 : g.mode === 'missed' ? end - 700 : mark.filter(m => m <= g.z).pop(), time = g.mode === 'won' ? 0 : g.time; start(from); g.time = time; g.safe = 2; sound.wake(); sound.fly(from / pace); box.focus({ preventScroll: true }); }
 
   // The camera hangs behind the ship and stays level. It follows a little less than the ship moves.
   function camera() {
@@ -352,13 +352,24 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
   const flare = (p, color, w = 4) => { g.sparks.push({ p: [...p], v: [0, 0, 0], life: 0, long: 0.42, w, color: scale(color, 0.7), big: true }); g.lamps.push({ p: [...p], color: scale(color, 9), life: 0.45, long: 0.45 }); };
   function hit(p) {
     if (!g.on || g.safe > 0 || g.mode !== 'fly' && g.mode !== 'aim') return; g.shield--; g.taken++; g.safe = 1.5; g.hurt = 1; spark(p, 14, amber); g.lamps.push({ p: [...p], color: scale(amber, 6), life: 0.4, long: 0.4 });
+    sound.play(g.shield > 0 ? 'hit' : 'down', { pan: (p[0] - g.x) / 6 }); if (g.shield <= 0) sound.lose(0.35);
     box.classList.remove('hit'); void box.offsetWidth; box.classList.add('hit'); if (g.shield <= 0) { g.mode = 'down'; g.over = 1.3; flare(p, amber, 5); spark(p, 40, amber, 20); }
   }
+  /** Whether the ship, banked as it is, overlaps a beam. It's 3.4 wide and 0.84 thick. */
+  function scraped([x0, x1, y0, y1]) {
+    const k = Math.abs(Math.cos(g.lean)), s = Math.abs(Math.sin(g.lean)), x = (x0 + x1) / 2 - g.x, y = (y0 + y1) / 2 - g.y, w = (x1 - x0) / 2, h = (y1 - y0) / 2;
+    return Math.abs(x) < w + 1.7 * k + 0.42 * s && Math.abs(y) < h + 1.7 * s + 0.42 * k && Math.abs(x * Math.cos(g.lean) + y * Math.sin(g.lean)) < 1.7 + w * k + h * s && Math.abs(y * Math.cos(g.lean) - x * Math.sin(g.lean)) < 0.42 + w * s + h * k;
+  }
+  /** Whether something small touches the ship. */
+  const touched = p => { const x = p[0] - g.x, y = p[1] - g.y, k = Math.cos(g.lean), s = Math.sin(g.lean); return Math.hypot((x * k + y * s) / 1.45, (y * k - x * s) / 0.8) < 1; };
+  /** Something far away is heard more softly, and from where it is. */
+  const heard = (name, p, gain = 1, rate = 1) => { const far = Math.max(1, p[2] - g.z + behind); sound.play(name, { gain: gain / (1 + far / 110), pan: (p[0] - g.x) / (6 + far * 0.25), rate: rate * (0.95 + Math.random() * 0.1) }); };
   function fire(c) {
-    g.shot = 0.135; g.side = -g.side; const p = [g.x + g.side * 2.1, g.y - 0.2, g.z + 1], d = add(c.f, add(scale(c.r, pointer.x * c.lens[0]), scale(c.u, pointer.y * c.lens[1]))), far = add(c.at, scale(d, 130)), to = g.lock ? g.lock.p : [clamp(far[0], 1.6 - wide, wide - 1.6), clamp(far[1], 1.5, tall - 1), far[2]];  // down the trench, not into its walls
+    sound.play('laser', { pan: g.side * -0.22, rate: 0.97 + Math.random() * 0.06, gain: 0.85 + Math.random() * 0.15 });
+    g.shot = 0.135; g.side = -g.side; const [k, s] = [Math.cos(g.lean), Math.sin(g.lean)], p = [g.x + g.side * 2.1 * k + 0.2 * s, g.y + g.side * 2.1 * s - 0.2 * k, g.z + 1], d = add(c.f, add(scale(c.r, pointer.x * c.lens[0]), scale(c.u, pointer.y * c.lens[1]))), far = add(c.at, scale(d, 130)), to = g.lock ? g.lock.p : [clamp(far[0], 1.6 - wide, wide - 1.6), clamp(far[1], 1.5, tall - 1), far[2]];  // down the trench, not into its walls
     g.shots.push({ p, v: add(scale(unit(minus(to, p)), 270), [0, 0, g.fast]), target: g.lock, life: 0.75 });
   }
-  function launch() { g.mode = 'sending'; const p = [g.x, g.y - 0.5, g.z + 2]; g.parcel = { from: p, p, t: 0, long: (end + 6 - p[2]) / 215 }; tell(''); }
+  function launch() { g.mode = 'sending'; const p = [g.x, g.y - 0.5, g.z + 2]; g.parcel = { from: p, p, t: 0, long: (end + 6 - p[2]) / 215 }; sound.launch(g.parcel.long / (calm.matches ? 0.62 : 1)); tell(''); }
   let told = ''; const tell = text => { if (text === told) return; told = text; if (text) say.textContent = text; say.classList.toggle('shown', !!text); };
   function finish(title, text, button) { $('.over h2').textContent = title; $('.over p').textContent = text; $('.over .main').textContent = button; over.hidden = false; box.classList.add('done'); if (!pointer.touch) $('.over .main').focus({ preventScroll: true }); }
 
@@ -369,12 +380,16 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
     if (on && flying) { g.began += dt; g.time += dt / slow; }
     const keys = pointer.keys, kx = keys.has('right') - keys.has('left'), ky = keys.has('up') - keys.has('down'); if (kx || ky) { pointer.x = clamp(pointer.x + kx * dt * 2.1 * Math.min(1, 1.2 / c.lens[0] * c.lens[1]), -0.96, 0.96); pointer.y = clamp(pointer.y + ky * dt * 2.1, -0.9, 0.9); }
     // It flies to where it's pointed.
-    let to = on && flying ? [clamp(pointer.x * 9.5, -5.9, 5.9), clamp(6.4 + pointer.y * 7.2, 1.9, 11.4)] : g.mode === 'down' ? [g.x, Math.max(1.5, g.y - 3)] : [Math.sin(g.clock * 0.7) * 1.4, 6.6 + Math.sin(g.clock * 0.9) * 0.6];
+    let to = on && flying ? [clamp(pointer.x * 9.5, -5.9, 5.9), clamp(6.4 + pointer.y * 7.2, 1.9 + 0.5 * Math.abs(Math.sin(g.lean)), 11.4)] : g.mode === 'down' ? [g.x, Math.max(1.5, g.y - 3)] : [Math.sin(g.clock * 0.7) * 1.4, 6.6 + Math.sin(g.clock * 0.9) * 0.6];
     if (!flying && g.mode !== 'down') to[0] *= 0.4; const lift = g.mode === 'sending' || g.mode === 'won' || g.mode === 'missed' ? smooth(175, 15, left) : 0; g.climb = lift; if (lift) to[1] = mix(to[1], tall + 9, lift);
     for (const [k, v, t, most] of [['x', 'vx', to[0], 24], ['y', 'vy', to[1], lift ? 16 : 19]]) { g[v] += ((t - g[k]) * 30 - g[v] * 9.5) * dt; g[v] = clamp(g[v], -most, most); g[k] += g[v] * dt; }
+    // It banks for as long as it's steered to a side, which makes it narrow enough for the gaps there. Where a beam goes all the way across, it stays flatter.
+    const next = level.beams.find(b => b.z + 3 > g.z), across = next && next.z < g.z + 70 && ['low', 'high', 'middle'].includes(next.kind), turn = on && flying ? clamp(to[0] / 1.1 + (to[0] - g.x) * 0.25, -1, 1) * (across ? 0.04 : 1.3) : clamp(g.vx * 0.030, -0.62, 0.62);
+    g.lean += (-turn - g.lean) * (1 - Math.exp(-dt * 12));
     const speed = g.mode === 'down' ? 0 : g.mode === 'aim' || g.mode === 'sending' ? 50 : g.mode === 'won' ? 74 : pace; g.fast += (speed - g.fast) * (1 - Math.exp(-dt * (g.mode === 'down' ? 1.7 : 1.1))); g.last = g.z; g.z += g.fast * dt; lay();
     g.safe -= dt; g.hurt = Math.max(0, g.hurt - dt * 2.4); g.shot -= dt; if (g.charge) g.charge = Math.min(1, g.charge + dt * 1.4);
-    if (on && flying && mark.some(m => m > g.last && m <= g.z) && g.shield < shields) { g.shield++; g.patched = g.clock; }  // each checkpoint mends the shield a little
+    if (on && flying && mark.some(m => m > g.last && m <= g.z) && g.shield < shields) { g.shield++; g.patched = g.clock; sound.play('mend'); }  // each checkpoint mends the shield a little
+    if (on && g.mode === 'fly' && !g.near && left < 440 + 0.5 * g.fast) { g.near = true; sound.near((left - 440) / g.fast / slow); }  // the music gets ready for it
     if (g.mode === 'fly' && left < 440) g.mode = 'aim';
 
     battle.step(dt, [g.x, g.y, g.z], c.lens);
@@ -385,11 +400,12 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
     if (on && g.mode === 'aim') { const [x, y] = onPage(c, mouth.p); if (Math.hypot((x - pointer.x) * c.lens[0], (y - pointer.y) * c.lens[1]) / c.lens[1] < (pointer.touch ? 0.34 : 0.22)) g.lock = mouth; }
     const wants = pointer.held || keys.has('fire') || pointer.once; pointer.once = false;
     if (on && wants && g.shot <= 0 && flying) { if (g.mode === 'aim' && left < 360) { if (g.lock && g.aiming > 0.25) launch(); } else fire(c); } g.aiming = g.lock?.port ? g.aiming + dt : 0;
-    if (g.mode === 'aim' && left < 172) { g.mode = 'missed'; g.over = 2.2; }
+    const sure = on && g.mode === 'aim' && left < 360 && g.aiming > 0.25; if (sure && !g.sure && !(g.clock - g.told < 1)) { g.told = g.clock; sound.play('locked'); } g.sure = sure;
+    if (g.mode === 'aim' && left < 172) { g.mode = 'missed'; g.over = 2.2; if (on) sound.lose(0.2); }
 
     for (const s of g.shots) {
       s.life -= dt; if (s.target?.alive) s.v = add(scale(unit(minus(s.target.p, s.p)), 270), [0, 0, g.fast]); s.p = add(s.p, scale(s.v, dt)); const near = level.turrets.find(t => t.alive && Math.abs(t.p[2] - s.p[2]) < 7 && Math.hypot(t.p[0] - s.p[0], t.p[1] - s.p[1]) < 1.9);
-      if (near) { s.life = 0; near.alive = false; g.downed++; flare(near.p, amber, 4.5); spark(near.p, 22, amber, 16); spark(near.p, 8, pale, 10); } else if (Math.abs(s.p[0]) > wide - 0.6 || s.p[1] < 0.4) { s.life = 0; spark(s.p, 4, blue, 7); }
+      if (near) { s.life = 0; near.alive = false; g.downed++; heard('boom', near.p); flare(near.p, amber, 4.5); spark(near.p, 22, amber, 16); spark(near.p, 8, pale, 10); } else if (Math.abs(s.p[0]) > wide - 0.6 || s.p[1] < 0.4) { s.life = 0; spark(s.p, 4, blue, 7); }
     }
     for (const t of level.turrets) {
       const far = t.p[2] - g.z; if (!t.alive || far < 0 || far > 240) continue; t.look = unit(add(scale(t.look, 1 - Math.min(1, dt * 6)), scale(unit(minus([g.x, g.y, g.z + far * 0.35], t.p)), Math.min(1, dt * 6)))); t.warn = 0;
@@ -398,11 +414,11 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
       t.wait -= dt; t.warn = smooth(0.4, 0, t.wait);
       if (t.wait <= 0) {
         const time = far / 92, p = add(t.p, scale(t.look, 2.3)), to = [g.x + g.vx * time * 0.3, g.y + g.vy * time * 0.3, g.z + g.fast * time]; if (!open(level.beams, p, to)) { t.wait = 0.1; continue; }
-        t.wait = mix(3.0, 2.0, g.z / end) + Math.random() * 0.6; g.bolts.push({ p, v: scale(minus(to, p), 1 / time) });
+        t.wait = mix(3.0, 2.0, g.z / end) + Math.random() * 0.6; g.bolts.push({ p, v: scale(minus(to, p), 1 / time) }); heard('turret', p, 1.6);
       }
     }
-    for (const b of g.bolts) { b.p = add(b.p, scale(b.v, dt)); if (Math.abs(b.p[2] - g.z) < 2 && Math.hypot((b.p[0] - g.x) / 1.45, (b.p[1] - g.y) / 0.8) < 1) { b.gone = true; hit(b.p); } }
-    for (const b of level.beams) if (!b.hit && b.z - 1.7 < g.z + 1.6 && b.z + 1.7 > g.last - 1.2) { const [x0, x1, y0, y1] = b.r; if (g.x + 1.7 > x0 && g.x - 1.7 < x1 && g.y + 0.42 > y0 && g.y - 0.42 < y1) { b.hit = true; hit([g.x, clamp(g.y, y0, y1), b.z - 2]); } }
+    for (const b of g.bolts) { b.p = add(b.p, scale(b.v, dt)); if (Math.abs(b.p[2] - g.z) < 2 && touched(b.p)) { b.gone = true; hit(b.p); } }
+    for (const b of level.beams) if (!b.hit && b.z - 1.7 < g.z + 1.6 && b.z + 1.7 > g.last - 1.2) { const [, , y0, y1] = b.r; if (scraped(b.r)) { b.hit = true; hit([g.x, clamp(g.y, y0, y1), b.z - 2]); } }
     for (const s of g.sparks) { s.life += dt / s.long; s.p = add(s.p, scale(s.v, dt)); s.v = scale(s.v, 1 - dt * 1.2); } for (const l of g.lamps) l.life -= dt;
     g.shots = g.shots.filter(s => s.life > 0); g.bolts = g.bolts.filter(b => !b.gone && b.p[2] > g.z - 3); g.sparks = g.sparks.filter(s => s.life < 1); g.lamps = g.lamps.filter(l => l.life > 0);
 
@@ -410,14 +426,14 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
     if (on && g.over > 0 && (g.mode === 'down' ? (g.over -= dt) <= 0 : g.z > end - 8)) {
       g.over = 0;
       const time = `${Math.floor(g.time / 60)}:${String(Math.floor(g.time % 60)).padStart(2, '0')}`, turrets = `${g.downed} turret${g.downed === 1 ? '' : 's'}`;
-      if (g.mode === 'won') finish('Sent!', `${total} MB in ${time}, ${turrets} down`, 'Fly again'); else if (g.mode === 'missed') finish('Missed the port', pointer.touch ? 'Keep the marker on it until the file goes' : 'Keep the marker on it, and fire when it turns solid', 'Try again'); else finish('Connection lost', 'Pick up from the last checkpoint', 'Try again');
+      if (g.mode === 'won') finish('Sent!', `${total} GB in ${time}, ${turrets} down`, 'Fly again'); else if (g.mode === 'missed') finish('Missed the port', pointer.touch ? 'Keep the marker on it until the file goes' : 'Keep the marker on it, and fire when it turns solid', 'Try again'); else finish('Connection lost', 'Pick up from the last checkpoint', 'Try again');
     }
     if (on) tell(g.mode === 'aim' ? g.lock ? left < 360 ? pointer.touch ? 'Stay on target' : 'Fire!' : 'Stay on target' : 'Line up the port' : g.patched && g.clock - g.patched < 1.6 ? 'Checkpoint: shield up' : g.mode === 'fly' && g.z < 900 && g.began < 5 ? pointer.touch ? 'Drag to steer. It fires while you touch.' : 'Move to steer, hold the button to fire' : '');
     hud(c, on);
   }
   const old = {}, set = (key, value, change) => { if (old[key] !== value) { old[key] = value; change(value); } };
   function hud(c, on) {
-    const amount = g.mode === 'won' ? total : Math.min(0.96, g.z / end * 0.96) * total; set('sent', amount.toFixed(1), v => { $('.sent b').textContent = v; $('.sent u').style.transform = `scaleX(${v / total})`; });
+    const amount = g.mode === 'won' ? total : Math.min(0.96, g.z / end * 0.96) * total; set('sent', amount.toFixed(2), v => { $('.sent b').textContent = v; $('.sent u').style.transform = `scaleX(${v / total})`; });
     set('shield', g.shield, v => { [...$('.shield').children].forEach((e, i) => e.classList.toggle('on', i < v)); $('.shield').ariaLabel = `Shield: ${v} of ${shields}`; });
     const place = (e, x, y, k) => { e.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - y) / 2 * innerHeight).toFixed(1)}px) scale(${k.toFixed(3)})`; }, live = on && (g.mode === 'fly' || g.mode === 'aim');
     set('aim', live, v => box.classList.toggle('live', v)); if (!live) { set('lock', false, () => lockMark.classList.remove('shown')); return; } place(aimMark, pointer.x, pointer.y, 1); set('lock', !!g.lock, v => lockMark.classList.toggle('shown', v)); set('sure', g.lock?.port && end - g.z < 360, v => lockMark.classList.toggle('sure', !!v));
@@ -426,15 +442,27 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
 
   /** The ship leans into its turns. */
   function pose() {
-    const roll = calm.matches ? 0 : clamp(-g.vx * 0.030, -0.62, 0.62), yaw = clamp(g.vx * 0.012, -0.25, 0.25), nose = clamp(g.vy * 0.016, -0.3, 0.3), z = unit([yaw, nose, 1]), x0 = unit(cross([0, 1, 0], z)), y0 = cross(z, x0), k = Math.cos(roll), s = Math.sin(roll), x = add(scale(x0, k), scale(y0, s));
+    const roll = g.lean, yaw = clamp(g.vx * 0.012, -0.25, 0.25), nose = clamp(g.vy * 0.016, -0.3, 0.3), z = unit([yaw, nose, 1]), x0 = unit(cross([0, 1, 0], z)), y0 = cross(z, x0), k = Math.cos(roll), s = Math.sin(roll), x = add(scale(x0, k), scale(y0, s));
     return [x, cross(z, x), z, [g.x, g.y, g.z]];
+  }
+  /** Works out what glows and hands it over. That's before anything is drawn, because a phone would have to stop in the middle for it. */
+  function ready() {
+    const own = pose(), far = p => p[2] - g.z, down = g.mode === 'down' ? Math.max(0.25, g.fast / pace) : 1;
+    let n = 0; const glow = (a, b, w, color) => { if (n < most) glowing.set([...a, w, ...b, 0, ...color, 0], 12 * n++); }, spot = (x, y, z) => add(own[3], add(scale(own[0], x), add(scale(own[1], y), scale(own[2], z))));
+    for (const s of [-1, 1]) { const k = down * (1 + 0.10 * Math.sin(g.clock * 47 + s)); glow(spot(s * 0.98, 0, -1.4), spot(s * 0.98, 0, -1.4 - 0.9 * k), 0.30, scale(blue, 1.3 * k)); }
+    for (const s of g.shots) glow(s.p, add(s.p, scale(unit(s.v), 7)), 0.15, scale(pale, 2.2)); for (const b of g.bolts) glow(b.p, add(b.p, scale(unit(b.v), -2.6)), 0.40, scale(amber, 2.2 * smooth(-3, 6, far(b.p))));
+    for (const s of g.sparks) { const k = (1 - s.life) ** 1.5; glow(s.p, s.big ? s.p : add(s.p, scale(s.v, 0.03)), s.big ? s.w * (0.5 + 0.8 * s.life) : s.w, scale(s.color, k * (s.big ? 0.8 : 1.6))); }
+    for (const t of level.turrets) if (t.alive && t.warn > 0) { const p = add(t.p, scale(t.look, 1)); glow(p, p, 0.6 + t.warn * 0.7, scale(amber, t.warn)); }
+    if (g.parcel && g.parcel.t < 1) glow(g.parcel.p, add(g.parcel.p, [0, 0, -5]), 1.1, scale(blue, 0.8)); if (g.charge) { const p = [0, port.y, end - 1]; glow(add(p, [-3, 0, 0]), add(p, [3, 0, 0]), 7 * g.charge, scale(blue, 0.8)); }
+    battle.glow(glow);
+    glows.push(glows.shift()); glows[0].count = n; gl.bindBuffer(gl.ARRAY_BUFFER, glows[0].b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, glowing, 0, n * 12);
   }
   /** Draws it all into what's bound now, where the stencil lets it. */
   function draw(use, bind, { bright = 1, focus = 30, px }) {
     const c = camera(), own = pose(), far = p => p[2] - g.z, lamps = [{ p: [g.x, g.y, g.z - 2.4], color: scale(blue, 1.6) }, ...g.lamps.map(l => ({ p: l.p, color: scale(l.color, l.life / l.long) })), ...g.bolts.map(b => ({ p: b.p, color: scale(amber, 2.6) })), ...g.shots.slice(-1).map(s => ({ p: s.p, color: scale(blue, 3) }))].slice(0, 4);
     while (lamps.length < 4) lamps.push({ p: [0, 0, -99], color: [0, 0, 0] }); const down = g.mode === 'down' ? Math.max(0.25, g.fast / pace) : 1;
     const every = { ...c, bright: bright * smooth(0, 1, g.bright) * mix(0.5, 1, down), focus, haze: 1, clock: g.clock, charge: g.charge, lamps: lamps.flatMap(l => [...l.p, ...l.color]) };
-    gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null); use('runSky', { ...every, px: c.lens[1] * 2 / px * 0.72 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null); use('runSky', { ...every, milky: 3, px: c.lens[1] * 2 / px * 0.72 }); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST);
     use('runCraft', { ...every, body: own.flat(), sunny: 0.42, power: down * (1 + 0.12 * Math.sin(g.clock * 40)), hurt: g.safe > 0 && g.taken && g.mode !== 'down' ? 0.45 * (0.5 - 0.5 * Math.cos(g.safe * 21)) : 0 }); gl.bindVertexArray(models.ship.v); gl.drawArrays(gl.TRIANGLES, 0, models.ship.count);
     const at = programs.runCraft.at; gl.uniform1f(at.sunny, 0); gl.uniform1f(at.hurt, 0); gl.bindVertexArray(models.turret.v);
     for (const t of level.turrets) if (t.alive && far(t.p) > -14 && far(t.p) < 330) { const z = t.look, x = unit(cross(t.mount[1] ? [0, 1, 0] : [0, 1, 0.01], z)); gl.uniform1f(at.power, 0.35 + 1.6 * t.warn); gl.uniform3fv(at['body[0]'], [...x, ...cross(z, x), ...z, ...t.p]); gl.drawArrays(gl.TRIANGLES, 0, models.turret.count); }
@@ -444,14 +472,7 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
 
     gl.enable(gl.BLEND); gl.depthMask(false);
     if (g.parcel && g.parcel.t < 1) { const p = g.parcel.p, w = 1.25 * smooth(0, 0.12, g.parcel.t), a = 0.25 * Math.sin(g.parcel.t * 5); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.bindVertexArray(null); use('runCard', { ...every, crop, body: [...scale(add(scale(c.r, Math.cos(a)), scale(c.u, Math.sin(a))), w), ...scale(add(scale(c.u, Math.cos(a)), scale(c.r, -Math.sin(a))), w), ...c.f, ...p] }); bind(0, gl.TEXTURE_2D, file(), 'runCard', 'file'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-    let n = 0; const glow = (a, b, w, color) => { if (n < most) glowing.set([...a, w, ...b, 0, ...color, 0], 12 * n++); }, spot = (x, y, z) => add(own[3], add(scale(own[0], x), add(scale(own[1], y), scale(own[2], z))));
-    for (const s of [-1, 1]) { const k = down * (1 + 0.10 * Math.sin(g.clock * 47 + s)); glow(spot(s * 0.98, 0, -1.4), spot(s * 0.98, 0, -1.4 - 0.9 * k), 0.30, scale(blue, 1.3 * k)); }
-    for (const s of g.shots) glow(s.p, add(s.p, scale(unit(s.v), 7)), 0.15, scale(pale, 2.2)); for (const b of g.bolts) glow(b.p, add(b.p, scale(unit(b.v), -2.6)), 0.40, scale(amber, 2.2 * smooth(-3, 6, far(b.p))));
-    for (const s of g.sparks) { const k = (1 - s.life) ** 1.5; glow(s.p, s.big ? s.p : add(s.p, scale(s.v, 0.03)), s.big ? s.w * (0.5 + 0.8 * s.life) : s.w, scale(s.color, k * (s.big ? 0.8 : 1.6))); }
-    for (const t of level.turrets) if (t.alive && t.warn > 0) { const p = add(t.p, scale(t.look, 1)); glow(p, p, 0.6 + t.warn * 0.7, scale(amber, t.warn)); }
-    if (g.parcel && g.parcel.t < 1) glow(g.parcel.p, add(g.parcel.p, [0, 0, -5]), 1.1, scale(blue, 0.8)); if (g.charge) { const p = [0, port.y, end - 1]; glow(add(p, [-3, 0, 0]), add(p, [3, 0, 0]), 7 * g.charge, scale(blue, 0.8)); }
-    battle.glow(glow);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); use('runGlow', every); gl.bindVertexArray(glows.v); gl.bindBuffer(gl.ARRAY_BUFFER, glows.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, glowing, 0, n * 12); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); use('runGlow', every); gl.bindVertexArray(glows[0].v); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, glows[0].count);
     gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
   }
 
@@ -462,21 +483,27 @@ export function createRun({ gl, programs, file, crop, calm, leave }) {
     // A finger moves it from wherever it's put down, so that it doesn't cover the ship.
     if (!pointer.last || pointer.last.id !== e.pointerId) return; const k = 2.7; pointer.x = clamp(pointer.x + (e.clientX - pointer.last.x) / innerWidth * k, -0.94, 0.94); pointer.y = clamp(pointer.y - (e.clientY - pointer.last.y) / innerHeight * k * Math.max(1, innerHeight / innerWidth * 0.8), -0.8, 0.8); pointer.last = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
-  box.addEventListener('pointerdown', e => { if (e.target.closest('button') || e.button) return; if (over.hidden) e.preventDefault(); pointer.held = pointer.once = true; pointer.touch = e.pointerType === 'touch'; if (pointer.touch) pointer.last = { id: e.pointerId, x: e.clientX, y: e.clientY }; else aimAt(e); box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointerdown', e => { sound.wake(); if (e.target.closest('button') || e.button) return; if (over.hidden) e.preventDefault(); pointer.held = pointer.once = true; pointer.touch = e.pointerType === 'touch'; if (pointer.touch) pointer.last = { id: e.pointerId, x: e.clientX, y: e.clientY }; else aimAt(e); box.setPointerCapture(e.pointerId); });
   for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(kind, () => { pointer.held = false; pointer.last = null; });
   const names = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Space: 'fire' };
   const key = e => {
     if (box.hidden || e.metaKey || e.ctrlKey || e.altKey) return; if (e.type === 'keydown' && e.key === 'Escape') { e.stopPropagation(); leave(); return; }
+    if (e.type === 'keydown' && e.code === 'KeyM' && !e.repeat) { mute(); return; }
     const name = names[e.code]; if (!name || !over.hidden || name === 'fire' && e.target.closest?.('button')) return; e.preventDefault(); if (e.type === 'keydown') { if (name === 'fire' && !e.repeat) pointer.once = true; pointer.keys.add(name); pointer.touch = false; } else pointer.keys.delete(name);
   };
   addEventListener('keydown', key, true); addEventListener('keyup', key, true); addEventListener('blur', () => { pointer.keys.clear(); pointer.held = false; });
+  const showSound = () => { box.classList.toggle('quiet', !sound.on); $('.mute').ariaPressed = String(sound.on); }, mute = () => { sound.turn(!sound.on); showSound(); }, away = () => sound.pause(document.hidden);
+  showSound(); $('.mute').addEventListener('click', mute); document.addEventListener('visibilitychange', away);
   $('.off').addEventListener('click', leave); $('.out').addEventListener('click', leave); $('.over .main').addEventListener('click', again);
 
   start();
   return {
-    begin() { start(); g.x = 0; g.y = 6.5; pointer.keys.clear(); Object.assign(pointer, { x: 0, y: 0.05, held: false, once: false }); tell(''); }, step, draw, get state() { return g; }, get level() { return level; }, battle, pointer, end,
-    show(on) { box.hidden = !on; if (on) { box.getBoundingClientRect(); box.focus({ preventScroll: true }); } box.classList.toggle('shown', on); if (!on) { over.hidden = true; box.classList.remove('done', 'live', 'hit'); old.aim = false; } },
-    remove() { box.remove(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); },
+    begin() { start(); g.x = 0; g.y = 6.5; pointer.keys.clear(); Object.assign(pointer, { x: 0, y: 0.05, held: false, once: false }); tell(''); }, step, ready, draw,
+    /** Puts one of everything in view, so that it's all been drawn before it's needed. */
+    rehearse() { start(end - 400); const p = [g.x, g.y, g.z + 30]; g.parcel = { from: p, p, t: 0.5, long: 1 }; g.bolts.push({ p, v: [0, 0, -9] }); spark(p, 3, amber); ready(); },
+    get state() { return g; }, get level() { return level; }, battle, pointer, end,
+    show(on) { box.hidden = !on; if (on) { box.getBoundingClientRect(); box.focus({ preventScroll: true }); } box.classList.toggle('shown', on); if (!on) { sound.end(); over.hidden = true; box.classList.remove('done', 'live', 'hit'); old.aim = false; } },
+    remove() { box.remove(); removeEventListener('keydown', key, true); removeEventListener('keyup', key, true); document.removeEventListener('visibilitychange', away); sound.remove(); },
   };
 }
 /** The headset from behind. */

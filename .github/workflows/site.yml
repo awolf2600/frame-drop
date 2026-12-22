@@ -1,0 +1,30 @@
+# Publishes the site folder at https://usb2frame.com. scripts/release.sh runs it too, so the page shows the new version.
+name: Site
+on:
+  push:
+    branches: [main]
+    paths: [site/**, scripts/site.py, .github/workflows/site.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # with the tags, for the version and its date
+      - run: python3 scripts/site.py stamp
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: publish

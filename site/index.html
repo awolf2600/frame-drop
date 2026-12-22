@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>usb2frame: Send files to Steam Frame over USB</title>
+<meta name="description" content="Send files to Steam Frame over USB from your Mac.">
+<meta name="theme-color" content="#0b0f2c">
+<link rel="canonical" href="https://usb2frame.com/">
+<link rel="icon" href="assets/icon.png">
+<script type="importmap">{ "imports": { "./scene.js": "./scene.js?v=a132c3cf2a", "./run.js": "./run.js?v=98141a13ee", "./scene.bin.gz": "./scene.bin.gz?v=87bf5f8eda", "./inside.bin.gz": "./inside.bin.gz?v=8975f65b87" } }</script>
+<link rel="stylesheet" href="style.css?v=7959fa9656">
+<link rel="preload" as="image" href="assets/idle.webp">
+<link rel="preload" as="fetch" href="scene.bin.gz?v=87bf5f8eda" crossorigin>
+</head>
+<body>
+<canvas id="desktop" aria-hidden="true"></canvas>
+
+<button id="file" aria-label="Level pack.zip. Drag it onto the usb2frame window, or press Return to drop it there."></button>
+<p id="hint" aria-hidden="true">Drag this file onto the window</p>
+<svg id="arrow" aria-hidden="true">
+  <defs><linearGradient id="fade" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".6" stop-color="#fff"/></linearGradient></defs>
+  <path id="dots" stroke="url(#fade)"/>
+  <g id="tip"><path d="M-9 -10 L2 0 L-9 10"/></g>
+</svg>
+<p id="wait" role="status" hidden>Loading…</p>
+<button id="skip" type="button" aria-label="Skip to the download link">Skip</button>
+
+<section id="ending" aria-label="Get usb2frame" inert>
+  <h1>usb2frame</h1>
+  <p class="tagline">Send files to Steam Frame over USB</p>
+  <div class="buttons">
+    <a class="main" href="https://github.com/awolf2600/usb2frame/releases/latest/download/usb2frame.zip" aria-label="Download for Mac" title="Download for Mac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download</a>
+    <a href="https://github.com/awolf2600/usb2frame" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg><span>GitHub</span></a>
+    <span class="extra"><button id="again" type="button" aria-label="Play again" title="Play again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 8.6A7.8 7.8 0 1 1 4.2 13"/><path d="M5 3.9v4.9h4.9"/></svg></button><button id="sky" type="button" aria-label="Float in space"></button><button id="play" type="button" aria-label="Put the headset on and play a game" title="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 5.6V18.4L18.6 12Z"/></svg></button></span>
+  </div>
+  <p class="small">Version <span id="version">1.6</span> · Updated <time datetime="2026-12-21">December 21, 2026</time><br>Requires macOS 14 or later and Apple silicon.<br>Unofficial app, not made or endorsed by Valve.</p>
+  <p class="small credit"><a href="https://gitlab.steamos.cloud/SteamHardware/SteamFrame">Headset model</a> © Valve Corporation. Model and scene: <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.</p>
+</section>
+
+<noscript><p class="plain">usb2frame sends files from your Mac to your Steam Frame over a USB-C cable. <a href="https://github.com/awolf2600/usb2frame">Get it on GitHub</a>.</p></noscript>
+<script type="module" src="app.js?v=f969a0400a"></script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+:root { color-scheme: dark; font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #02030a; color: #fff; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+
+#desktop { position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-tap-highlight-color: transparent; }
+/* Sits over the file that's drawn on the desktop, so it can be grabbed, tapped or reached with the keyboard. */
+#file { position: fixed; z-index: 3; left: 0; top: 0; padding: 0; border: 0; border-radius: 10px; background: none; cursor: default; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#file:focus { outline: none; }
+#file:focus-visible { outline: 3px solid #4da0ff; outline-offset: 4px; }
+body.dragging, body.dragging #file { cursor: default; }
+body.dragging.over, body.dragging.over #file { cursor: copy; }
+body.sent #file, body.sent #hint, body.sent #arrow { display: none; }
+
+#hint { position: fixed; z-index: 3; left: 0; top: 0; padding: 7px 13px; border-radius: 99px; background: rgb(255 255 255 / .94); color: #10163d; box-shadow: 0 6px 24px rgb(0 0 0 / .3); font-size: 16px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#hint.shown { opacity: 1; }
+/* An arrow of dots that drift from the file to the window. */
+#arrow { position: fixed; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#hint.shown + #arrow { opacity: .95; transition: opacity .8s .35s; }
+#arrow path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#dots { stroke-width: calc(5px * var(--size, 1)); stroke-dasharray: .1 calc(14px * var(--size, 1)); }
+#tip path { stroke: #fff; stroke-width: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  #dots { animation: drift 1s linear infinite; }
+  #tip path { animation: beckon 2s ease-in-out infinite; }
+  @keyframes drift { to { stroke-dashoffset: calc(-14.1px * var(--size, 1)); } }
+  @keyframes beckon { 0%, 100% { translate: 0 0; } 50% { translate: 5px 0; } }
+}
+#wait { position: fixed; z-index: 3; left: 50%; bottom: 8%; translate: -50% 0; font-size: 15px; }
+
+#skip { position: fixed; z-index: 4; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); font: inherit; font-size: 14px; font-weight: 600; color: rgb(255 255 255 / .85); padding: 8px 16px; min-height: 36px; border: 0; border-radius: 99px; background: rgb(255 255 255 / .14); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: pointer; transition: opacity .3s, background .15s, visibility .3s; }
+#skip:hover { background: rgb(255 255 255 / .24); color: #fff; }
+#skip:focus-visible { outline: 3px solid #9cc8ff; outline-offset: 3px; }
+body.ended #skip, body.basic #skip { opacity: 0; visibility: hidden; }
+/* What was on the page, dissolving into the ending. */
+#old { position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .6s ease-in-out; }
+#old.gone { opacity: 0; }
+#desktop { transition: opacity .6s ease-in-out; }
+body.early #desktop { opacity: 0; }
+
+/* The name and the links come in one after another. */
+#ending { position: fixed; z-index: 3; left: max(5.2vw, env(safe-area-inset-left)); bottom: max(5.5vh, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
+#ending.shown { pointer-events: auto; }
+#ending > * { opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; }
+#ending.shown > * { opacity: 1; transform: none; transition: opacity .7s, transform .8s cubic-bezier(.2, .7, .2, 1); }
+#ending.shown > :nth-child(2) { transition-delay: .12s; }
+#ending.shown > :nth-child(3) { transition-delay: .28s; }
+#ending.shown > :nth-child(4), #ending.shown > :nth-child(5) { transition-delay: .42s; }
+#ending h1 { font-size: clamp(34px, 4.6vw, 72px); line-height: 1.05; font-weight: 700; letter-spacing: -.02em; }
+#ending .tagline { font-size: clamp(16px, 1.55vw, 23px); color: rgb(214 224 245 / .86); margin: 5px 0 20px; }
+#ending .small { margin-top: 16px; }
+.tall #ending { left: 16px; right: 16px; bottom: max(22px, env(safe-area-inset-bottom), calc(39% - clamp(250px, 36vw, 320px))); align-items: center; text-align: center; }
+.tall #ending h1 { font-size: clamp(42px, 12.5vw, 76px); }
+.tall #ending .tagline { font-size: clamp(17px, 4.6vw, 24px); }
+#ending .buttons { display: flex; gap: 10px; flex: none; }
+.buttons a, .buttons button { font: inherit; font-size: 15px; font-weight: 600; color: #fff; text-decoration: none; white-space: nowrap; padding: 9px 17px; border: 0; border-radius: 10px; background: rgb(255 255 255 / .15); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: pointer; }
+.buttons a:hover, .buttons button:hover { background: rgb(255 255 255 / .25); }
+.buttons .extra { display: flex; gap: var(--gap, 10px); }
+.buttons .extra button { min-height: 2.6em; }
+.buttons .extra::before { content: ""; align-self: center; width: 4px; height: 4px; margin: 0 5px; border-radius: 50%; background: rgb(255 255 255 / .5); }
+.buttons #again { flex: none; width: 2.6em; padding: 0; display: grid; place-items: center; }
+#again svg { width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Where the headset can go next: up among the stars, or back down to the desk. */
+.buttons #sky { position: relative; flex: none; width: 2.6em; padding: 0; overflow: hidden; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); background: linear-gradient(145deg, #4c6da4, #2a3150); }
+.buttons #sky:hover { background: linear-gradient(145deg, #587cb8, #343d62); }
+#sky::before { content: ""; position: absolute; inset: 1px; border-radius: 9px; transition: opacity .5s; background:
+  radial-gradient(circle at 24% 30%, #fff 0 .8px, transparent 1.5px), radial-gradient(circle at 68% 20%, #ffd9a0 0 .6px, transparent 1.3px), radial-gradient(circle at 80% 58%, #fff 0 .9px, transparent 1.6px),
+  radial-gradient(circle at 44% 56%, #b9d2ff 0 .6px, transparent 1.2px), radial-gradient(circle at 18% 76%, #b9d2ff 0 .7px, transparent 1.4px), radial-gradient(circle at 60% 84%, #fff 0 .6px, transparent 1.2px),
+  radial-gradient(circle at 48% 14%, rgb(255 255 255 / .7) 0 .4px, transparent 1px), radial-gradient(circle at 88% 88%, rgb(255 255 255 / .7) 0 .4px, transparent 1px), radial-gradient(circle at 70% 45%, rgb(92 48 150 / .5), transparent 60%), #04050c; }
+#sky:hover::before { filter: brightness(1.5); }
+body.space #sky::before { opacity: 0; }
+/* Plays the game. It's only there while the headset floats. */
+.buttons #play { flex: none; width: 0; margin-left: calc(-1 * var(--gap, 10px)); padding: 0; display: grid; place-items: center; overflow: hidden; opacity: 0; visibility: hidden; transition: width .5s cubic-bezier(.3, .7, .2, 1), margin .5s cubic-bezier(.3, .7, .2, 1), opacity .4s, visibility 0s .5s; }
+body.space #play { width: 2.6em; margin-left: 0; opacity: 1; visibility: visible; transition-delay: .5s, .5s, .7s, 0s; }
+#play svg { width: 1.45em; height: 1.45em; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
+body.playing #ending, body.playing #ending.shown { pointer-events: none; }
+body.playing #ending.shown > * { opacity: 0; transition: opacity .35s; }
+
+.buttons a { display: flex; align-items: center; gap: .5em; }
+.buttons a.main { background: #1f7bf2; }
+.buttons a svg { flex: none; width: 1.15em; height: 1.15em; margin-left: -.1em; fill: currentColor; }
+.buttons a.main svg { margin-top: -.12em; }
+.buttons a.main:hover { background: #3a8df8; }
+#ending :focus-visible { outline: 3px solid #9cc8ff; outline-offset: 3px; }
+#ending .small { font-size: 12px; line-height: 1.45; color: rgb(214 224 245 / .72); }
+#ending .credit { margin-top: 7px; font-size: 11px; color: rgb(214 224 245 / .5); }
+#ending .small a { color: inherit; border-radius: 3px; white-space: nowrap; }
+.tall #ending .buttons { flex-wrap: wrap; justify-content: center; }
+@media (max-width: 430px) { .buttons a, .buttons button { font-size: 14px; padding: 9px 14px; } .buttons .extra button { padding: 0; } }
+@media (max-width: 430px) { #ending .buttons { --gap: 8px; gap: 8px; } .buttons .extra::before { margin: 0 2px; } }
+@media (max-width: 400px) { .buttons a { padding: 9px 10px; } }  /* so that all of them fit in one row, with the play button too */
+@media (max-width: 385px) { #ending .buttons a span { display: none; } #ending .buttons a:not(.main) svg { margin: 0; } }
+@media (max-width: 374px) { #ending .buttons { --gap: 6px; gap: 6px; } .buttons .extra::before { margin: 0; } }
+@media (max-height: 480px) { #hint { font-size: 12px; padding: 5px 10px; } #ending .buttons { --gap: 7px; gap: 7px; } .buttons .extra::before { margin: 0; } #ending .buttons a, #ending .buttons button { font-size: 13px; padding: 8px 12px; } #ending .extra button { padding: 0; } #ending .tagline { margin-bottom: 10px; } #ending .small { margin-top: 8px; font-size: 11px; } #ending .credit { margin-top: 4px; font-size: 10px; } }
+/* With less motion, nothing moves into place: it only fades in. */
+@media (prefers-reduced-motion: reduce) { #ending > *, #ending.shown > * { transform: none; transition: opacity .6s; transition-delay: 0s !important; } }
+
+/* ---- The game ---- */
+#run { position: fixed; z-index: 5; inset: 0; touch-action: none; outline: none; cursor: default; -webkit-tap-highlight-color: transparent; overflow: hidden; }
+#run[hidden] { display: none; }
+#run.live { cursor: none; }
+#run .hud { position: absolute; top: max(16px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); display: grid; grid-template-columns: 1fr minmax(0, 260px) 1fr; align-items: center; opacity: 0; transition: opacity .4s; }
+#run.shown .hud { opacity: 1; transition: opacity .7s 2.9s; }
+#run .shield { display: flex; gap: 4px; }
+#run .shield i { width: 22px; height: 9px; border-radius: 3px; background: transparent; box-shadow: inset 0 0 0 1.5px rgb(255 170 70 / .75); transform: skewX(-18deg); transition: background .3s; }
+#run .shield i.on { background: #cfe0ff; box-shadow: none; }
+#run .sent { text-align: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(214 224 245 / .8); }
+#run .sent b { color: #fff; }
+#run .sent i { display: block; height: 4px; margin-top: 5px; border-radius: 9px; overflow: hidden; background: rgb(255 255 255 / .18); }
+#run .sent u { display: block; height: 100%; border-radius: 9px; background: #4d9bff; transform-origin: 0 50%; transform: scaleX(0); }
+#run .off { justify-self: end; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; color: #fff; background: rgb(255 255 255 / .15); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: pointer; }
+#run .off:hover { background: rgb(255 255 255 / .28); }
+#run svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#run .off svg { width: 20px; height: 20px; }
+#run .aim, #run .lock { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; pointer-events: none; opacity: 0; will-change: transform; filter: drop-shadow(0 0 5px rgb(60 130 255 / .8)); }
+#run.live .aim { opacity: .95; color: #dbe8ff; }
+#run .aim circle { fill: currentColor; stroke: none; }
+#run .lock { color: #ffb347; stroke-dasharray: 11 7.4; filter: drop-shadow(0 0 5px rgb(255 140 30 / .8)); }
+#run .lock.shown { opacity: 1; }
+#run .lock.sure { stroke-dasharray: none; color: #fff; }
+#run .lock path { vector-effect: non-scaling-stroke; }
+#run .say { position: absolute; left: 50%; bottom: max(9%, env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); text-align: center; font-size: 17px; font-weight: 600; text-shadow: 0 1px 8px #000; opacity: 0; transition: opacity .3s; pointer-events: none; }
+#run .say.shown { opacity: 1; }
+#run .over { position: absolute; left: 50%; top: 40%; translate: -50% -50%; width: min(420px, calc(100vw - 32px)); padding: 26px 24px 24px; text-align: center; border-radius: 18px; background: rgb(10 14 30 / .62); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
+#run .over[hidden] { display: none; }
+#run .over h2 { font-size: 34px; line-height: 1.1; letter-spacing: -.02em; }
+#run .over p { margin: 8px 0 20px; color: rgb(214 224 245 / .86); }
+#run .over .buttons { display: flex; justify-content: center; gap: 10px; }
+#run .over .main { background: #1f7bf2; }
+#run .over .main:hover { background: #3a8df8; }
+#run :focus-visible { outline: 3px solid #9cc8ff; outline-offset: 3px; }
+/* A hit glows at the edges, softly. */
+#run::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 14vmin rgb(255 140 30 / .55); }
+#run.hit::after { animation: hit .7s ease-out; }
+@keyframes hit { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-width: 600px) { #run .hud { grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; } #run .shield i { width: 13px; } #run .over { padding: 22px 16px 20px; } }
+@media (prefers-reduced-motion: reduce) { #run.shown .hud { transition-delay: .3s; } .buttons #play { transition: opacity .4s; } }

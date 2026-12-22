@@ -26,3 +26,4 @@ scripts/test.sh
 wait $build
 scripts/appcast.sh "$version" "https://github.com/awolf2600/usb2frame/releases/download/v$version/usb2frame.zip" "$notes"
 gh release create "v$version" build/usb2frame.zip build/appcast.xml --target "$(git rev-parse HEAD)" --title "usb2frame $version" --notes "$notes"
+gh workflow run site.yml  # so usb2frame.com shows the new version

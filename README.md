@@ -93,6 +93,6 @@ Pairing creates a key on your Mac that can open files and run commands on the he
 
 Found a bug, or have an idea? [Open an issue](https://github.com/awolf2600/usb2frame/issues). **Help › usb2frame Help** takes you there too.
 
-usb2frame is free to use, change and share under the [MIT license](LICENSE). Updates are handled by [Sparkle](https://sparkle-project.org).
+usb2frame is free to use, change and share under the [MIT license](LICENSE), except for [the website's 3D model](site/LICENSE.md), which is based on Valve's CAD files. Updates are handled by [Sparkle](https://sparkle-project.org).
 
 This is an unofficial app. It isn't made or endorsed by Valve.

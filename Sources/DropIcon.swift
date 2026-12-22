@@ -32,7 +32,7 @@ struct DropIcon: View {
         self.isSending = isSending
         self.connection = connection
         self.isRefusing = isRefusing
-        // Blue if it's already connecting when this first shows, which takes a moment each time Frame Drop opens.
+        // Blue if it's already connecting when this first shows, which takes a moment each time usb2frame opens.
         let start = connection == .ready || connection == .connecting ? 1.0 : 0
         _fill = State(initialValue: Ease(start))
         _rise = State(initialValue: Ease(start))

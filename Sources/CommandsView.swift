@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Shows what Frame Drop runs, as it runs it.
+/// Shows what usb2frame runs, as it runs it.
 struct CommandsView: View {
     @ObservedObject var log: CommandLog
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Every command Frame Drop runs. This list is never saved.").foregroundStyle(.secondary)
+                Text("Every command usb2frame runs. This list is never saved.").foregroundStyle(.secondary)
                 Spacer()
                 Button("Copy All") { copy(log.text) }.disabled(log.entries.isEmpty)
                 Button("Clear") { log.clear() }.disabled(log.entries.isEmpty)

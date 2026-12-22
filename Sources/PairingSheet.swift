@@ -11,7 +11,7 @@ struct PairingSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(pairing.stage == .done ? "Your Steam Frame is paired" : "Pair your Steam Frame").font(.title3.weight(.semibold))
                 if pairing.stage == .done {
-                    Text("Frame Drop will connect by itself whenever you plug it in.").foregroundStyle(.secondary)
+                    Text("usb2frame will connect by itself whenever you plug it in.").foregroundStyle(.secondary)
                 }
             }
             VStack(alignment: .leading, spacing: 14) {
@@ -20,7 +20,7 @@ struct PairingSheet: View {
                 step(3, "Approve this Mac", "Listed as \(pairing.name.replacingOccurrences(of: "-", with: "\u{2011}"))")
             }
             if pairing.stage == .earlierPrompt {
-                Label("An earlier pairing request is still open in the headset. Close it there, and Frame Drop will ask again.",
+                Label("An earlier pairing request is still open in the headset. Close it there, and usb2frame will ask again.",
                       systemImage: "exclamationmark.bubble.fill").foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -29,7 +29,7 @@ struct PairingSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             DisclosureGroup(isExpanded: $showsDetails) {
-                Text("Frame Drop makes a key and keeps it in your Library folder. Approving lets anyone with that key open files and run commands on the headset. To undo it, choose Headset › Unpair Headset.")
+                Text("usb2frame makes a key and keeps it in your Library folder. Approving lets anyone with that key open files and run commands on the headset. To undo it, choose Headset › Unpair Headset.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } label: {
@@ -106,7 +106,7 @@ struct HeadsetMenu: View {
         Group {
             Button("Sleep") { run(.sleep, failure: "The headset couldn't be put to sleep") }
             Button("Restart…") {
-                guard Self.ask("Restart this Steam Frame?", "Anything running on it will close, and you could lose unsaved progress. Frame Drop will reconnect when it's back on.", button: "Restart") else { return }
+                guard Self.ask("Restart this Steam Frame?", "Anything running on it will close, and you could lose unsaved progress. usb2frame will reconnect when it's back on.", button: "Restart") else { return }
                 run(.restart, failure: "The headset couldn't be restarted")
             }
             Button("Shut Down…") {
@@ -122,7 +122,7 @@ struct HeadsetMenu: View {
     }
 
     private func unpair() {
-        guard Self.ask("Unpair this Steam Frame?", "Frame Drop's key will be removed from the headset. You'll need to pair it again before this key can be used to send files.", button: "Unpair") else { return }
+        guard Self.ask("Unpair this Steam Frame?", "usb2frame's key will be removed from the headset. You'll need to pair it again before this key can be used to send files.", button: "Unpair") else { return }
         Task { if let problem = await link.unpair() { Self.tell("The headset is still paired", problem) } }
     }
 

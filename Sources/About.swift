@@ -1,8 +1,8 @@
 import AppKit
 
-/// Frame Drop › About Frame Drop: the standard panel, with a few details and a link to the source.
+/// usb2frame › About usb2frame: the standard panel, with a few details and a link to the source.
 enum About {
-    static let repo = URL(string: "https://github.com/awolf2600/frame-drop")!
+    static let repo = URL(string: "https://github.com/awolf2600/usb2frame")!
 
     @MainActor static func show() {
         NSApplication.shared.orderFrontStandardAboutPanel(options: [
@@ -27,7 +27,7 @@ enum About {
             text.append(NSAttributedString(string: (text.length > 0 ? "\n" : "") + line, attributes: attributes))
         }
         add("Sends files to a Steam Frame over USB-C.")
-        add("github.com/awolf2600/frame-drop", link: repo)
+        add("github.com/awolf2600/usb2frame", link: repo)
         add("Free and open source under the MIT license. Updates by Sparkle.")
         add("Not made or endorsed by Valve.")
         return text

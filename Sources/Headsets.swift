@@ -7,12 +7,34 @@ struct Headset: Equatable {
     var user = "steamos"
 }
 
-/// Frame Drop's own key and the headsets that accepted it. Everything is in one folder, and ~/.ssh is never read or changed.
+/// Where usb2frame keeps its key, the headsets that accepted it, and unfinished sends.
+enum AppFolder {
+    static let url = prepare(in: URL.applicationSupportDirectory)
+
+    /// Versions before the rename kept everything in "Frame Drop", so that folder is moved the first time.
+    /// If it can't be moved, it's used where it is, so pairing isn't lost.
+    static func prepare(in support: URL) -> URL {
+        let folder = support.appendingPathComponent("usb2frame"), old = support.appendingPathComponent("Frame Drop")
+        let files = FileManager.default
+        guard !files.fileExists(atPath: folder.path), files.fileExists(atPath: old.path) else { return folder }
+        do {
+            try files.moveItem(at: old, to: folder)
+            appLog.notice("Moved the Frame Drop folder to usb2frame")
+            return folder
+        } catch {
+            appLog.error("Couldn't move the Frame Drop folder: \(error.localizedDescription, privacy: .public)")
+            return old
+        }
+    }
+}
+
+/// usb2frame's own key and the headsets that accepted it. Everything is in one folder, and ~/.ssh is never read or changed.
 struct HeadsetStore {
-    var folder = URL.applicationSupportDirectory.appendingPathComponent("Frame Drop")
+    var folder = AppFolder.url
 
     var keyFile: URL { folder.appendingPathComponent("id_rsa") }
-    /// One line per paired headset: "frame-drop <key type> <key> <user>".
+    /// One line per paired headset: "frame-drop <key type> <key> <user>". The marker is from before the rename,
+    /// and stays so headsets paired by earlier versions are still known.
     private var listFile: URL { folder.appendingPathComponent("headsets") }
 
     var paired: [Headset] {
@@ -46,7 +68,7 @@ struct HeadsetStore {
                                                 attributes: [.posixPermissions: 0o700])
     }
 
-    /// The public half of Frame Drop's key, like "ssh-rsa AAAA…". Makes the key the first time.
+    /// The public half of usb2frame's key, like "ssh-rsa AAAA…". Makes the key the first time.
     /// It has to be RSA, the only kind the headset's pairing service takes.
     func publicKey(comment: String) async throws -> String {
         let publicFile = keyFile.appendingPathExtension("pub")
@@ -56,11 +78,11 @@ struct HeadsetStore {
             let keygen = Process()
             keygen.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
             keygen.arguments = ["-q", "-t", "rsa", "-b", "3072", "-N", "", "-C", comment, "-f", keyFile.path]
-            let result = await run(keygen, "Makes Frame Drop's own key")
+            let result = await run(keygen, "Makes usb2frame's own key")
             guard result.status == 0 else { throw PairingError(result.errors) }
         }
         let parts = try String(contentsOf: publicFile, encoding: .utf8).split(separator: " ")
-        guard parts.count >= 2, parts[0] == "ssh-rsa" else { throw PairingError("Frame Drop's key file is damaged.") }
+        guard parts.count >= 2, parts[0] == "ssh-rsa" else { throw PairingError("usb2frame's key file is damaged.") }
         return "\(parts[0]) \(parts[1])"
     }
 

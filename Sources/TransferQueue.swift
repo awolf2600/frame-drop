@@ -48,12 +48,12 @@ final class Transfer: ObservableObject, Identifiable {
     fileprivate var mayHavePartial = false
     /// The Frame went away while this was being sent. It carries on once the Frame is back.
     @Published fileprivate(set) var wasCutOff = false
-    /// Found on the Frame when it connected: part of a send that didn't finish before Frame Drop was last closed.
+    /// Found on the Frame when it connected: part of a send that didn't finish before usb2frame was last closed.
     @Published fileprivate(set) var unfinished: Unfinished?
     struct Unfinished: Equatable {
         /// How much of it is on the Frame.
         var onFrame: Int64
-        /// False for a part Frame Drop has no record of, so it doesn't know where the original is.
+        /// False for a part usb2frame has no record of, so it doesn't know where the original is.
         var knowsOriginal: Bool
     }
     /// rsync went quiet for so long that it was stopped, and how many times that has happened.
@@ -74,7 +74,7 @@ final class Transfer: ObservableObject, Identifiable {
     var isPaused: Bool { phase == .queued && wasCutOff }
     /// An unfinished send from before can carry on only if its original is still where it was.
     var canResume: Bool { unfinished?.knowsOriginal == true && !originalIsMissing }
-    /// The original was moved or deleted after this was found. Checked when Frame Drop comes to the front, and on Resume.
+    /// The original was moved or deleted after this was found. Checked when usb2frame comes to the front, and on Resume.
     @Published fileprivate(set) var originalIsMissing = false
     var isFinished: Bool {
         switch phase {
@@ -151,7 +151,7 @@ struct ProgressParser {
     }
 }
 
-/// What's needed to find and pick up a send after Frame Drop is reopened. Kept while part of it may be on the Frame.
+/// What's needed to find and pick up a send after usb2frame is reopened. Kept while part of it may be on the Frame.
 struct UnfinishedSend: Codable, Equatable {
     var source: String
     var destination: String
@@ -179,6 +179,7 @@ private struct Cleanup {
 final class TransferQueue: ObservableObject {
     /// rsync keeps a file that didn't finish in this hidden folder, next to where it was going,
     /// so the next try picks up where it stopped. rsync removes it once the file is complete.
+    /// Named before the rename, and kept so parts left by earlier versions can still be picked up.
     nonisolated static let partialFolder = ".frame-drop-partial"
     /// On unless it's turned off in Settings.
     nonisolated static let resumeKey = "ResumeInterruptedFiles"
@@ -240,7 +241,7 @@ final class TransferQueue: ObservableObject {
                 .flatMap { try? JSONDecoder().decode([UnfinishedSend].self, from: $0) } ?? []
         }
     }
-    /// Where on the Frame to look for partial copies Frame Drop has no record of, usually its home folder.
+    /// Where on the Frame to look for partial copies usb2frame has no record of, usually its home folder.
     var searchRoot: String?
     /// Asked when a transfer fails, in case the cable came out before `online` caught up.
     var isUnplugged: () -> Bool = { FrameUSB.presence() == .absent }
@@ -456,7 +457,7 @@ final class TransferQueue: ObservableObject {
     }
 
     /// Writes down the sends that may have part of themselves on the Frame, along with ones saved
-    /// earlier that haven't been looked for yet, so they can be found again after Frame Drop is reopened.
+    /// earlier that haven't been looked for yet, so they can be found again after usb2frame is reopened.
     private func saveUnfinished() {
         guard let unfinishedFile else { return }
         let listed = items.compactMap { item -> UnfinishedSend? in
@@ -473,7 +474,7 @@ final class TransferQueue: ObservableObject {
         }
     }
 
-    /// Once the Frame is connected, brings back sends that didn't finish before Frame Drop was last closed,
+    /// Once the Frame is connected, brings back sends that didn't finish before usb2frame was last closed,
     /// and any other partial copy left on the Frame, so they can be resumed or deleted.
     private func lookForUnfinished() {
         guard online, let headset, !isLooking else { return }
@@ -481,7 +482,7 @@ final class TransferQueue: ObservableObject {
         guard !records.isEmpty || searchRoot != nil else { return }
         isLooking = true
         let folder = Self.partialFolder
-        // If Frame Drop was quit part-way and opened again straight away, rsync on the Frame may still be holding
+        // If usb2frame was quit part-way and opened again straight away, rsync on the Frame may still be holding
         // what it received. Stopping it puts that in the partial folder. Nothing is sent until the look is done.
         var script = current == nil ? Self.stopLeftoverCopies + "\n" : ""
         for (index, record) in records.enumerated() {
@@ -512,7 +513,7 @@ final class TransferQueue: ObservableObject {
                 isLooking = false
                 pump()
             }
-            let result = await ssh.command(script, "Looks for sends that didn't finish before Frame Drop was last closed")
+            let result = await ssh.command(script, "Looks for sends that didn't finish before usb2frame was last closed")
             guard result.status == 0, online, self.headset == headset else { return }
             var found: [Int: Int64] = [:], loose: [(path: String, bytes: Int64)] = []
             for line in result.output.split(separator: "\n") {

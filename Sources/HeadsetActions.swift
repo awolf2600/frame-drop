@@ -6,7 +6,7 @@ final class WindowRequests: ObservableObject {
     @Published var isNamingFolder = false
     /// From Finder's Send to Steam Frame, until the window sends them.
     @Published var filesFromFinder: [URL] = []
-    /// Right after Frame Drop opens, the headset may still be on its way to connecting.
+    /// Right after usb2frame opens, the headset may still be on its way to connecting.
     let opened = Date()
 }
 
@@ -43,7 +43,7 @@ enum HeadsetPower: CaseIterable {
         switch status {
         // 255 is a lost connection. The headset often goes away before it can answer.
         case 0, 255: nil
-        case 3: "This version of SteamOS doesn't have the command Frame Drop uses for this. Use the power button on the headset instead."
+        case 3: "This version of SteamOS doesn't have the command usb2frame uses for this. Use the power button on the headset instead."
         default: SSH.explain(errors)
         }
     }

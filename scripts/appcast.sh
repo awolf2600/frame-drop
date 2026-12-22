@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Signs build/Frame-Drop.zip and writes build/appcast.xml, the signed list that Check for Updates reads.
+# Signs build/usb2frame.zip and writes build/appcast.xml, the signed list that Check for Updates reads.
 # Usage: scripts/appcast.sh <version> <address of the zip> <what changed>
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,12 +10,12 @@ sign=build/sparkle/bin/sign_update
 [[ -f "$key" ]] || { echo "The update signing key isn't at $key."; exit 1; }
 [[ "$notes" != *"]]>"* ]] || { echo "The notes can't contain ]]>."; exit 1; }
 
-signature=$("$sign" --ed-key-file "$key" build/Frame-Drop.zip)  # like: sparkle:edSignature="…" length="…"
+signature=$("$sign" --ed-key-file "$key" build/usb2frame.zip)  # like: sparkle:edSignature="…" length="…"
 cat > build/appcast.xml <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>Frame Drop</title>
+    <title>usb2frame</title>
     <item>
       <title>Version $version</title>
       <pubDate>$(LC_ALL=C date "+%a, %d %b %Y %H:%M:%S %z")</pubDate>

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Records the animations and pictures in docs/ by running Frame Drop's windows against a stand-in headset.
+# Records the animations and pictures in docs/ by running usb2frame's windows against a stand-in headset.
 # Needs img2webp: brew install webp
 set -euo pipefail
 cd "$(dirname "$0")/.."

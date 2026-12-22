@@ -86,7 +86,7 @@ final class SSH: @unchecked Sendable {
 
     init(executable: String = "/usr/bin/ssh", label: String = "") {
         self.executable = executable
-        let base = NSTemporaryDirectory() + "framedrop-\(getpid())" + (label.isEmpty ? "" : "-" + label)
+        let base = NSTemporaryDirectory() + "usb2frame-\(getpid())" + (label.isEmpty ? "" : "-" + label)
         configPath = base + ".conf"
         socketPath = base + ".sock"
         hostsPath = base + ".hosts"
@@ -158,7 +158,7 @@ final class SSH: @unchecked Sendable {
         try? FileManager.default.removeItem(atPath: socketPath)
     }
 
-    /// Uses a connection of its own, so it stays open if Frame Drop quits or reconnects.
+    /// Uses a connection of its own, so it stays open if usb2frame quits or reconnects.
     var terminalCommand: String { "\(executable) -F \(shellQuote(configPath)) -S none \(Self.host)" }
 
     /// Terminal runs a file like this in a new window, and shows its name in the title.
@@ -187,14 +187,14 @@ final class SSH: @unchecked Sendable {
             return "The headset no longer accepts this Mac."
         }
         if text.contains("no route to host") {
-            return "macOS may be blocking the connection. Allow Frame Drop in System Settings › Privacy & Security › Local Network."
+            return "macOS may be blocking the connection. Allow usb2frame in System Settings › Privacy & Security › Local Network."
         }
         if text.contains("connection refused") || text.contains("timed out") || text.contains("host is down") {
             return "The headset isn't answering. Check that it's awake and Developer Mode is on."
         }
         if text.contains("no space left") { return "The Frame ran out of space." }
         if text.contains("operation not permitted") {
-            return "macOS blocked reading this item. Allow Frame Drop in System Settings › Privacy & Security › Files & Folders."
+            return "macOS blocked reading this item. Allow usb2frame in System Settings › Privacy & Security › Files & Folders."
         }
         if text.contains("permission denied") { return "Permission was denied for one or more files." }
         if text.contains("broken pipe") || text.contains("connection closed") || text.contains("unexpected end of file") {

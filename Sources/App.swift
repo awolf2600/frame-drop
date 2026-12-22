@@ -15,7 +15,7 @@ final class AppModel {
         queue = TransferQueue(ssh: ssh)
         UserDefaults.standard.register(defaults: [TransferQueue.resumeKey: true])
         queue.resumesFiles = { UserDefaults.standard.bool(forKey: TransferQueue.resumeKey) }
-        queue.unfinishedFile = URL.applicationSupportDirectory.appendingPathComponent("Frame Drop/Unfinished sends.json")
+        queue.unfinishedFile = AppFolder.url.appendingPathComponent("Unfinished sends.json")
         link.onChange = { [queue, unowned link] ready in
             if ready {
                 queue.headset = link.headset?.hostKey
@@ -25,7 +25,7 @@ final class AppModel {
         }
         queue.onIdle = { [link] in Task { await link.refresh() } }
         pairing.onPaired = { [link] in link.reconnect() }
-        // An original may have been moved in Finder while Frame Drop was in the background.
+        // An original may have been moved in Finder while usb2frame was in the background.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [queue] _ in
             MainActor.assumeIsolated { queue.checkOriginals() }
         }
@@ -38,7 +38,7 @@ final class AppModel {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var finderService: FinderService?
 
-    /// Before launch finishes, in case Frame Drop was opened to send something from Finder.
+    /// Before launch finishes, in case usb2frame was opened to send something from Finder.
     func applicationWillFinishLaunching(_ notification: Notification) {
         let service = FinderService(requests: AppModel.shared.requests)
         NSApp.servicesProvider = service
@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Closing the window quits, but not while files are waiting. The window asks first, so this only
-    /// matters if it was closed some other way: Frame Drop then keeps going, and the Dock icon brings it back.
+    /// matters if it was closed some other way: usb2frame then keeps going, and the Dock icon brings it back.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !QuitCheck.isNeeded }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -101,7 +101,7 @@ enum QuitCheck {
     }
 }
 
-/// Closing the main window quits Frame Drop, so while files are waiting it asks first, and Keep Sending
+/// Closing the main window quits usb2frame, so while files are waiting it asks first, and Keep Sending
 /// leaves the window open. SwiftUI can't stop a window closing on macOS 14, so this sits in front of
 /// SwiftUI's own window delegate and passes everything else on to it.
 final class MainWindowGuard: NSObject, NSWindowDelegate {
@@ -150,11 +150,11 @@ struct MainWindowHook: NSViewRepresentable {
 }
 
 @main
-struct FrameDropApp: App {
+struct USB2FrameApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("Frame Drop", id: "main") {
+        Window("usb2frame", id: "main") {
             ContentView(link: AppModel.shared.link, queue: AppModel.shared.queue, pairing: AppModel.shared.pairing,
                         requests: AppModel.shared.requests)
                 .tint(.blue)
@@ -183,9 +183,9 @@ struct FrameDropApp: App {
         Window("Settings", id: "settings") { SettingsView().tint(.blue) }
             .windowResizability(.contentSize)
             .defaultPosition(.center)
-            .commandsRemoved()  // opened from Frame Drop › Settings…
+            .commandsRemoved()  // opened from usb2frame › Settings…
 
-        Window("Frame Drop Help", id: "help") { HelpView().tint(.blue) }
+        Window("usb2frame Help", id: "help") { HelpView().tint(.blue) }
             .windowResizability(.contentSize)
             .defaultPosition(.center)
             .commandsRemoved()

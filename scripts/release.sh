@@ -24,5 +24,5 @@ grep -qF "UPDATE_KEY=\"$public\"" scripts/build.sh || { echo "The update signing
 scripts/build.sh --zip & build=$!
 scripts/test.sh
 wait $build
-scripts/appcast.sh "$version" "https://github.com/awolf2600/frame-drop/releases/download/v$version/Frame-Drop.zip" "$notes"
-gh release create "v$version" build/Frame-Drop.zip build/appcast.xml --target "$(git rev-parse HEAD)" --title "Frame Drop $version" --notes "$notes"
+scripts/appcast.sh "$version" "https://github.com/awolf2600/usb2frame/releases/download/v$version/usb2frame.zip" "$notes"
+gh release create "v$version" build/usb2frame.zip build/appcast.xml --target "$(git rev-parse HEAD)" --title "usb2frame $version" --notes "$notes"

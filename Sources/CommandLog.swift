@@ -1,6 +1,6 @@
 import Foundation
 
-/// Every command Frame Drop runs, for the Commands window. Kept in memory only, so it's gone when the app quits.
+/// Every command usb2frame runs, for the Commands window. Kept in memory only, so it's gone when the app quits.
 @MainActor
 final class CommandLog: ObservableObject {
     static let shared = CommandLog()

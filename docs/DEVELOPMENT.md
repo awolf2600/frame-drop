@@ -1,13 +1,13 @@
-# Working on Frame Drop
+# Working on usb2frame
 
 You need Xcode, and Python 3 for the tests. The first build downloads Sparkle into `build/`.
 
-For what the app does under the hood, see [How Frame Drop works](HOW-IT-WORKS.md).
+For what the app does under the hood, see [How usb2frame works](HOW-IT-WORKS.md).
 
 | Command | What it does |
 | --- | --- |
 | `scripts/build.sh` | Builds the app and installs it in `~/Applications` |
-| `scripts/build.sh --zip` | Makes `build/Frame-Drop.zip` for a release, without installing anything |
+| `scripts/build.sh --zip` | Makes `build/usb2frame.zip` for a release, without installing anything |
 | `scripts/test.sh` | Tests transfers and pairing with a stand-in headset |
 | `scripts/test.sh --live` | Tests with a real headset that's plugged in and paired. It uses a temporary folder and deletes it afterward |
 | `scripts/release.sh "What changed"` | Tests, builds and publishes the current version |
@@ -19,7 +19,7 @@ For what the app does under the hood, see [How Frame Drop works](HOW-IT-WORKS.md
 2. Commit and push.
 3. Run `scripts/release.sh "What changed"`. The download button and Check for Updates always give people the latest release.
 
-Releases are signed with a key at `~/.config/frame-drop/update-key`, which isn't in this repo. Keep a copy of it somewhere safe. Without it, apps that are already installed can't update themselves, and people would have to download the next version by hand. If you're working on your own copy of Frame Drop, make your own key and change `UPDATE_KEY` and `UPDATE_FEED` in `scripts/build.sh`.
+Releases are signed with a key at `~/.config/frame-drop/update-key`, which isn't in this repo. Keep a copy of it somewhere safe. Without it, apps that are already installed can't update themselves, and people would have to download the next version by hand. If you're working on your own copy of usb2frame, make your own key and change `UPDATE_KEY` and `UPDATE_FEED` in `scripts/build.sh`.
 
 ## Where things are
 

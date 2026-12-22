@@ -237,7 +237,7 @@ final class FrameLink: ObservableObject {
 
     /// Looks every 1.5 seconds, or every quarter second while something is happening on the cable: something was
     /// just plugged in or out, or the headset just turned up on USB and its network is starting. Otherwise up to
-    /// 1.5 seconds of each step of plugging in would go by before Frame Drop noticed it.
+    /// 1.5 seconds of each step of plugging in would go by before usb2frame noticed it.
     private func tick() {
         let now = Date()
         let isBusy = now.timeIntervalSince(portsChangedAt) < 10 || now.timeIntervalSince(presenceChangedAt) < 20
@@ -300,12 +300,12 @@ final class FrameLink: ObservableObject {
         connect(interface: interface, firstHost: firstHost)
     }
 
-    /// Takes Frame Drop's key off the connected headset and forgets it. Returns what went wrong, if anything.
+    /// Takes usb2frame's key off the connected headset and forgets it. Returns what went wrong, if anything.
     func unpair() async -> String? {
         guard state == .ready, let headset else { return "Connect the headset first." }
         do {
-            let result = await ssh.command(Pairing.removalScript(key: try await store.publicKey(comment: "frame-drop")),
-                                           "Takes Frame Drop's key off the headset")
+            let result = await ssh.command(Pairing.removalScript(key: try await store.publicKey(comment: "usb2frame")),
+                                           "Takes usb2frame's key off the headset")
             guard result.status == 0 || result.status == 4 else { return SSH.explain(result.errors) }
             try store.remove(headset)
         } catch {

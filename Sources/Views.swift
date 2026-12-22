@@ -52,8 +52,8 @@ struct ContentView: View {
                 HStack(alignment: .top) {
                     StatusHeader(state: link.state, freeBytes: freeBytes, battery: link.battery)
                     Button { openWindow(id: "commands") } label: { Image(systemName: "terminal") }
-                        .buttonStyle(.borderless).help("Show the commands Frame Drop runs")
-                        .accessibilityLabel("Show the commands Frame Drop runs")
+                        .buttonStyle(.borderless).help("Show the commands usb2frame runs")
+                        .accessibilityLabel("Show the commands usb2frame runs")
                 }
                 if !link.folders.isEmpty { destinationRow }
             }
@@ -121,7 +121,7 @@ struct ContentView: View {
     }
 
     /// Files from Finder's Send to Steam Frame go where a drop would. Waits a moment if the headset
-    /// is on its way to connecting, which it may be if Frame Drop was opened to send them.
+    /// is on its way to connecting, which it may be if usb2frame was opened to send them.
     private func sendFilesFromFinder() async {
         guard !requests.filesFromFinder.isEmpty else { return }
         let end = Date().addingTimeInterval(10)
@@ -143,7 +143,7 @@ struct ContentView: View {
         guard !Task.isCancelled else { return }
         requests.filesFromFinder = []
         finderProblem = switch link.state {
-        case .needsPairing: ("Pair your Steam Frame first", "Click Pair… in the Frame Drop window, then try again.")
+        case .needsPairing: ("Pair your Steam Frame first", "Click Pair… in the usb2frame window, then try again.")
         case .failed(let message): ("Can't connect to the Steam Frame", message)
         case .quiet(isFrame: true): ("Steam Frame is asleep or off", "Wake it or turn it on, then try again.")
         default: ("Steam Frame is not connected", "Plug in and turn on Steam Frame, then try again.")

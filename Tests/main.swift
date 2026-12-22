@@ -2,7 +2,7 @@
 // Usage: scripts/test.sh, or scripts/test.sh --live to use a plugged-in Steam Frame
 import Foundation
 
-let root = URL(fileURLWithPath: NSTemporaryDirectory() + "framedrop-tests-\(getpid())")
+let root = URL(fileURLWithPath: NSTemporaryDirectory() + "usb2frame-tests-\(getpid())")
 let source = root.appendingPathComponent("mac side"), remote = root.appendingPathComponent("frame's side")
 let files = FileManager.default
 var failures = 0
@@ -461,7 +461,9 @@ func receivers(_ name: String) -> [pid_t] {
     frozen.forEach { Darwin.kill($0, SIGSTOP) }
     let started = Date()
     await wait(10) { slow.phase != .sending }
-    expect(!frozen.isEmpty && Date().timeIntervalSince(started) < 4, "notices in about 2 seconds: \(slow.phase)")
+    // 2 seconds without progress, plus up to a second for rsync's last report and a second for the next look.
+    expect(!frozen.isEmpty && Date().timeIntervalSince(started) < 6,
+           "notices within a few seconds: \(slow.phase) after \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
     stuck.extraArguments = []
     await wait(20) { slow.isFinished }
     expect(slow.phase == .done && same(stuckFile, there("stuck.bin")), "tries once more and finishes: \(slow.phase)")
@@ -513,9 +515,9 @@ func receivers(_ name: String) -> [pid_t] {
     expect(!files.fileExists(atPath: there(".frame-drop-partial").path), "and deletes the part left from before")
 }
 
-/// Frame Drop is closed with sends that didn't finish, and opened again.
+/// usb2frame is closed with sends that didn't finish, and opened again.
 @MainActor func unfinishedTests() async {
-    print("Unfinished sends after Frame Drop is reopened")
+    print("Unfinished sends after usb2frame is reopened")
     let record = root.appendingPathComponent("Unfinished sends.json")
     let box = remote.appendingPathComponent("unfinished")
     try! files.createDirectory(at: box, withIntermediateDirectories: true)
@@ -557,9 +559,9 @@ func receivers(_ name: String) -> [pid_t] {
     _ = await stopPartWay(first, folder, at: 15_000_000)
     _ = await stopPartWay(first, merged, at: 5_000_000, merge: true)
     expect(saved().map(\.name).sorted() == ["Left folder", "Merged", "left.bin", "moved.bin"], "remembers the four on the Mac: \(saved().map(\.name))")
-    first.online = false  // Frame Drop is closed
+    first.online = false  // usb2frame is closed
 
-    // The original moves while Frame Drop is closed, and a part it has no record of is on the Frame.
+    // The original moves while usb2frame is closed, and a part it has no record of is on the Frame.
     // Parts older than a minute, so the look through the Frame finds them as well as the record does.
     try! files.removeItem(at: moved)
     let strayOriginal = make("stray.bin", bytes: 3_000_000)
@@ -586,7 +588,7 @@ func receivers(_ name: String) -> [pid_t] {
            && stray.destination == box.path, "a part with no record shows, but can't be resumed")
     expect(saved().count == 4, "still remembers the four while they're listed")
 
-    // Moved while Frame Drop is open: Resume doesn't start, and it asks for the original instead.
+    // Moved while usb2frame is open: Resume doesn't start, and it asks for the original instead.
     let elsewhere = source.appendingPathComponent("moved away.bin")
     try! files.moveItem(at: file, to: elsewhere)
     expect(!second.resume(left) && !left.canResume && left.phase == .stopped && left.unfinished != nil,
@@ -835,7 +837,7 @@ func receivers(_ name: String) -> [pid_t] {
     let underRealName = await onFrame("[ -e dropped.bin ] && echo there || echo absent")
     expect(after == "gone" && underRealName == "absent", "deletes its part once it's off the list")
 
-    print("Unfinished sends after Frame Drop is reopened")
+    print("Unfinished sends after usb2frame is reopened")
     queue.unfinishedFile = root.appendingPathComponent("Unfinished sends.json")
     let behind = make("left behind.bin", bytes: 200_000_000)
     queue.add([behind], to: temp)
@@ -871,7 +873,7 @@ func receivers(_ name: String) -> [pid_t] {
     }
     reopened.online = false
 
-    // Quit part-way, the way Frame Drop does when it closes, and opened again at once.
+    // Quit part-way, the way usb2frame does when it closes, and opened again at once.
     let quitting = make("quit part-way.bin", bytes: 200_000_000)
     queue.add([quitting], to: temp)
     let quitItem = queue.items.last!
@@ -924,8 +926,26 @@ final class FakeHeadset {
 @MainActor func pairingTests() async {
     defer { try? files.removeItem(at: root) }
     func newStore(_ name: String) -> HeadsetStore {
-        HeadsetStore(folder: root.appendingPathComponent("\(name) support/Frame Drop"))
+        HeadsetStore(folder: root.appendingPathComponent("\(name) support/usb2frame"))
     }
+
+    print("The folder from before the rename")
+    let support = root.appendingPathComponent("renamed support"), old = support.appendingPathComponent("Frame Drop")
+    try! files.createDirectory(at: old, withIntermediateDirectories: true)
+    try! "key".write(to: old.appendingPathComponent("id_rsa"), atomically: true, encoding: .utf8)
+    try! "frame-drop ssh-ed25519 AAAA steamos\n".write(to: old.appendingPathComponent("headsets"), atomically: true, encoding: .utf8)
+    let moved = AppFolder.prepare(in: support)
+    expect(moved.lastPathComponent == "usb2frame" && !files.fileExists(atPath: old.path)
+           && (try? String(contentsOf: moved.appendingPathComponent("id_rsa"), encoding: .utf8)) == "key",
+           "moves the Frame Drop folder, key and all, to usb2frame")
+    expect(HeadsetStore(folder: moved).paired == [Headset(hostKey: "ssh-ed25519 AAAA")], "and still knows the headset paired before")
+    try! files.createDirectory(at: old, withIntermediateDirectories: true)
+    expect(AppFolder.prepare(in: support).path == moved.path && files.fileExists(atPath: old.path)
+           && files.fileExists(atPath: moved.appendingPathComponent("id_rsa").path),
+           "leaves both alone once usb2frame has its own")
+    let fresh = root.appendingPathComponent("new support")
+    expect(AppFolder.prepare(in: fresh).lastPathComponent == "usb2frame" && !files.fileExists(atPath: fresh.path),
+           "uses usb2frame on a Mac that never had Frame Drop")
     let store = newStore("main"), a = FakeHeadset("a"), b = FakeHeadset("b"), denying = FakeHeadset("deny", mode: "deny"), bad = FakeHeadset("bad", mode: "bad-key")
     let busy = FakeHeadset("busy", mode: "busy"), slow = FakeHeadset("slow", mode: "slow")
     defer { for headset in [a, b, denying, bad, busy, slow] { headset.stop() } }
@@ -952,7 +972,7 @@ final class FakeHeadset {
     let first = Pairing(store: store, macName: "Test Mac's Book.local"), refused = Pairing(store: newStore("deny"))
     var paired = 0
     first.onPaired = { paired += 1 }
-    expect(first.name == "frame-drop@Test-Mac-s-Book", "shows the headset a plain name: \(first.name)")
+    expect(first.name == "usb2frame@Test-Mac-s-Book", "shows the headset a plain name: \(first.name)")
     first.start { a.address }
     refused.start { denying.address }
     let blocked = Pairing(store: newStore("busy")), unanswered = Pairing(store: newStore("slow"))

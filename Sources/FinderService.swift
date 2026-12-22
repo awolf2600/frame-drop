@@ -25,7 +25,7 @@ enum FinderMenu {
         appLog.notice("Send to Steam Frame in Finder: \(on ? "on" : "off", privacy: .public)")
     }
 
-    /// The first time Frame Drop opens, macOS hasn't been told either way.
+    /// The first time usb2frame opens, macOS hasn't been told either way.
     static func setUpIfNeeded() {
         if status[entry] == nil { set(false) }
     }
@@ -48,11 +48,11 @@ final class FinderService: NSObject {
         }
         requests.filesFromFinder += urls
         NSApp.activate()
-        if let window = NSApp.windows.first(where: { $0.title == "Frame Drop" }) {
+        if let window = NSApp.windows.first(where: { $0.title == "usb2frame" }) {
             window.makeKeyAndOrderFront(nil)
         } else {
             // Opened just to run this, macOS skips the usual window. Clicking the Dock icon would bring it back,
-            // so send Frame Drop the same request.
+            // so send usb2frame the same request.
             let me = NSAppleEventDescriptor(processIdentifier: ProcessInfo.processInfo.processIdentifier)
             let reopen = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEReopenApplication),
                                                 targetDescriptor: me, returnID: AEReturnID(kAutoGenerateReturnID),

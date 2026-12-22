@@ -1,6 +1,6 @@
 import Foundation
 
-/// Gets Frame Drop's key onto a headset, using the pairing service Valve includes with Developer Mode.
+/// Gets usb2frame's key onto a headset, using the pairing service Valve includes with Developer Mode.
 /// The headset asks the person wearing it to approve, so no password is needed.
 @MainActor
 final class Pairing: ObservableObject {
@@ -34,7 +34,7 @@ final class Pairing: ObservableObject {
         self.sshExecutable = sshExecutable
         let mac = (macName ?? ProcessInfo.processInfo.hostName).split(separator: ".").first.map(String.init) ?? ""
         let plain = mac.replacing(#/[^A-Za-z0-9_-]+/#, with: "-").trimmingCharacters(in: CharacterSet(charactersIn: "-_"))
-        name = "frame-drop@" + (plain.isEmpty ? "Mac" : plain)
+        name = "usb2frame@" + (plain.isEmpty ? "Mac" : plain)
     }
 
     /// `address` is asked for again at each step, and is nil while the cable is out.

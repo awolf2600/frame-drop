@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Frame Drop › Settings…
+/// usb2frame › Settings…
 struct SettingsMenu: View {
     @Environment(\.openWindow) private var openWindow
 
@@ -20,7 +20,7 @@ struct SettingsView: View {
         Form {
             Toggle("Resume interrupted sends", isOn: $resumes)
             Toggle("Show Send to Steam Frame in Finder", isOn: $inFinder)
-            Toggle("Check for updates when Frame Drop opens", isOn: $checksAtLaunch)
+            Toggle("Check for updates when usb2frame opens", isOn: $checksAtLaunch)
         }
         .formStyle(.grouped)
         .frame(width: 460)

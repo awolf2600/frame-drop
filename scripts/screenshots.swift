@@ -1,4 +1,4 @@
-// Records the pictures in docs/ by running Frame Drop's own windows against a stand-in headset.
+// Records the pictures in docs/ by running usb2frame's own windows against a stand-in headset.
 // scripts/make-screenshots.sh builds and runs this. The windows sit far off to the side of the screen,
 // so nothing shows while it records.
 //
@@ -62,7 +62,7 @@ final class StageWindow: NSWindow {
 /// Stands in for a file being dragged from Finder.
 final class Drag: NSObject, NSDraggingInfo {
     let window: NSWindow
-    let board = NSPasteboard(name: .init("frame-drop-screenshots"))
+    let board = NSPasteboard(name: .init("usb2frame-screenshots"))
     var location = NSPoint.zero
 
     init(window: NSWindow, files: [URL]) {
@@ -193,7 +193,7 @@ enum Compositor {
     }
 }
 
-/// A Frame Drop window with a stand-in headset behind it.
+/// A usb2frame window with a stand-in headset behind it.
 @MainActor
 final class Stage {
     let window: StageWindow
@@ -214,14 +214,16 @@ final class Stage {
         queue.headset = "stand-in"
         queue.online = true
         queue.extraArguments = ["--bwlimit=40000"]  // about what the cable does, so the copies take as long as real ones
-        link = FrameLink(ssh: ssh, store: HeadsetStore(folder: folder.appendingPathComponent("store")))
+        // Its own folder, so nothing in the real one is read or moved.
+        let store = HeadsetStore(folder: folder.appendingPathComponent("store"))
+        link = FrameLink(ssh: ssh, store: store)
         link.home = home
         link.folders = [RemoteFolder(path: home + "/Downloads", freeBytes: 761_000_000_000)]
         link.battery = Battery(line: "BATTERY\t86\t0")
         link.state = .ready
         // 520 is the height the app opens at.
-        window = StageWindow("Frame Drop", size: NSSize(width: 440, height: 520), dark: dark, content:
-            ContentView(link: link, queue: queue, pairing: Pairing(), requests: WindowRequests()).tint(.blue))
+        window = StageWindow("usb2frame", size: NSSize(width: 440, height: 520), dark: dark, content:
+            ContentView(link: link, queue: queue, pairing: Pairing(store: store), requests: WindowRequests()).tint(.blue))
     }
 
     /// Sends files without filming it, to set up a scene.
@@ -545,7 +547,7 @@ struct Studio {
         }
     }
 
-    /// The same name is already on the headset, so Frame Drop asks, and Keep Both sends it under a new name.
+    /// The same name is already on the headset, so usb2frame asks, and Keep Both sends it under a new name.
     private func conflict(_ stage: Stage) async -> Recording {
         print("Recording conflict-\(stage.dark ? "dark" : "light")")
         do {

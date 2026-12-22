@@ -1,25 +1,25 @@
 import SwiftUI
 
-/// Replaces the standard Help › Frame Drop Help, which would only say there's no help.
+/// Replaces the standard Help › usb2frame Help, which would only say there's no help.
 struct HelpMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Frame Drop Help") { openWindow(id: "help") }
+        Button("usb2frame Help") { openWindow(id: "help") }
             .keyboardShortcut("?", modifiers: .command)
     }
 }
 
 /// Points people to GitHub to report problems and suggest features.
 struct HelpView: View {
-    static let issues = URL(string: "https://github.com/awolf2600/frame-drop/issues")!
-    static let guide = URL(string: "https://github.com/awolf2600/frame-drop#readme")!
+    static let issues = URL(string: "https://github.com/awolf2600/usb2frame/issues")!
+    static let guide = URL(string: "https://github.com/awolf2600/usb2frame#readme")!
 
-    /// Worth including in a report, like "Frame Drop 1.4, macOS 27.0.1".
+    /// Worth including in a report, like "usb2frame 1.4, macOS 27.0.1".
     static let versions: String = {
         let app = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        return "Frame Drop \(app), macOS \(os.majorVersion).\(os.minorVersion)" + (os.patchVersion > 0 ? ".\(os.patchVersion)" : "")
+        return "usb2frame \(app), macOS \(os.majorVersion).\(os.minorVersion)" + (os.patchVersion > 0 ? ".\(os.patchVersion)" : "")
     }()
 
     var body: some View {
@@ -38,7 +38,7 @@ struct HelpView: View {
                     .keyboardShortcut(.defaultAction)
                     .padding(.top, 2)
                 Divider().padding(.vertical, 4)
-                Link("Setup steps and how Frame Drop works", destination: Self.guide)
+                Link("Setup steps and how usb2frame works", destination: Self.guide)
             }
             .fixedSize(horizontal: false, vertical: true)
         }

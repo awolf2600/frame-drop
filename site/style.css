@@ -99,18 +99,12 @@ body.playing #ending.shown > * { opacity: 0; visibility: hidden; transition: opa
 #run { position: fixed; z-index: 5; inset: 0; touch-action: none; outline: none; cursor: default; -webkit-tap-highlight-color: transparent; overflow: hidden; }
 #run[hidden] { display: none; }
 #run.live { cursor: none; }
-#run .hud { position: absolute; top: max(16px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); display: grid; grid-template-columns: 1fr minmax(0, 260px) 1fr; align-items: center; opacity: 0; transition: opacity .4s; }
+#run .hud { position: absolute; top: max(16px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); right: max(18px, env(safe-area-inset-right)); display: flex; justify-content: space-between; align-items: center; opacity: 0; transition: opacity .4s; }
 #run.shown .hud { opacity: 1; transition: opacity .7s 2.9s; }
 #run .shield { display: flex; gap: 4px; }
 #run .shield i { width: 22px; height: 9px; border-radius: 3px; background: transparent; box-shadow: inset 0 0 0 1.5px rgb(255 170 70 / .75); transform: skewX(-18deg); transition: background .3s; }
 #run .shield i.on { background: #cfe0ff; box-shadow: none; }
-#run .sent { text-align: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(214 224 245 / .8); }
-#run .sent b { color: #fff; }
-#run .sent p { white-space: nowrap; }
-@media (max-width: 370px) { #run .sent { font-size: 11px; } #run .shield i { width: 16px; } }
-#run .sent i { display: block; height: 4px; margin-top: 5px; border-radius: 9px; overflow: hidden; background: rgb(255 255 255 / .18); }
-#run .sent u { display: block; height: 100%; border-radius: 9px; background: #4d9bff; transform-origin: 0 50%; transform: scaleX(0); }
-#run .tools { justify-self: end; display: flex; gap: 8px; }
+#run .tools { display: flex; gap: 8px; }
 #run .tools button { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; color: #fff; background: rgb(255 255 255 / .15); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: pointer; }
 #run .tools button:hover { background: rgb(255 255 255 / .28); }
 #run svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -141,6 +135,6 @@ body.playing #ending.shown > * { opacity: 0; visibility: hidden; transition: opa
 @keyframes hit { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 /* On a phone these would be worked out again for every frame. */
 @media (pointer: coarse) { #run .aim, #run .lock { filter: none; } #run .tools button { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgb(70 80 110 / .55); } }
-@media (max-width: 600px) { #run .hud { grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; } #run .shield i { width: 13px; } #run .over { padding: 22px 16px 20px; } }
+@media (max-width: 600px) { #run .shield i { width: 13px; } #run .over { padding: 22px 16px 20px; } }
 @media (prefers-reduced-motion: reduce) { #run.shown .hud { transition-delay: .3s; } .buttons #play { transition: opacity .4s; } }
 #speed { position: fixed; z-index: 9; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: rgb(0 0 0 / .7); font: 12px ui-monospace, monospace; pointer-events: none; }

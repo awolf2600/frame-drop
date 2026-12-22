@@ -10,7 +10,7 @@ const dice = seed => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(see
 
 // ---- The trench, which runs along z. Its floor is at 0 and its rims are at `tall`. ----
 const wide = 9, tall = 14, long = 48, ahead = 9, end = long * 61, port = { y: 6.8, w: 9.6, h: 3.7 };
-const pace = 62, behind = 14, shields = 5, total = 1.5;  // `total` is in GB: what USB 2 moves during the flight, at the 39 MB/s that usb2frame reached in testing
+const pace = 62, behind = 14, shields = 5;
 const blue = [0.16, 0.42, 1], amber = [1, 0.50, 0.10], pale = [0.62, 0.82, 1];
 
 // ---- Shaders ----
@@ -291,7 +291,7 @@ function createBattle(many) {
 // ---- The game ----
 export function createRun({ gl, programs, file, crop, calm, leave, sound }) {
   const box = document.createElement('section'); box.id = 'run'; box.setAttribute('aria-label', 'Trench run'); box.tabIndex = -1; box.hidden = true;
-  box.innerHTML = `<div class="hud"><div class="shield" role="img"></div><div class="sent"><p><b></b> of ${total} GB</p><i><u></u></i></div><div class="tools"><button class="mute" type="button" aria-label="Sound" title="Sound (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M4 9.5H7.5L12 5.5V18.5L7.5 14.5H4Z"/><path class="waves" d="M15.5 9.2A4 4 0 0 1 15.5 14.8M18.2 6.6A7.6 7.6 0 0 1 18.2 17.4"/><path class="none" d="M16 9.5L21 14.5M21 9.5L16 14.5"/></svg></button><button class="off" type="button" aria-label="Exit" title="Exit (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div></div>
+  box.innerHTML = `<div class="hud"><div class="shield" role="img"></div><div class="tools"><button class="mute" type="button" aria-label="Sound" title="Sound (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="horn" d="M4 9.5H7.5L12 5.5V18.5L7.5 14.5H4Z"/><path class="waves" d="M15.5 9.2A4 4 0 0 1 15.5 14.8M18.2 6.6A7.6 7.6 0 0 1 18.2 17.4"/><path class="none" d="M16 9.5L21 14.5M21 9.5L16 14.5"/></svg></button><button class="off" type="button" aria-label="Exit" title="Exit (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6L18 18M18 6L6 18"/></svg></button></div></div>
 <svg class="aim" viewBox="-40 -40 80 80" aria-hidden="true"><path class="free" d="M-22 -12V-22H-12M12 -22H22V-12M22 12V22H12M-12 22H-22V12"/><circle r="2.2"/></svg><svg class="lock" viewBox="-40 -40 80 80" aria-hidden="true"><path d="M0 -26L26 0L0 26L-26 0Z"/></svg>
 <p class="say" role="status"></p><div class="over" hidden><h2></h2><p></p><div class="buttons"><button class="main" type="button">Fly again</button><button class="out" type="button">Exit</button></div></div>`;
   document.body.append(box); const $ = s => box.querySelector(s), aimMark = $('.aim'), lockMark = $('.lock'), say = $('.say'), over = $('.over');
@@ -426,14 +426,13 @@ export function createRun({ gl, programs, file, crop, calm, leave, sound }) {
     if (on && g.over > 0 && (g.mode === 'down' ? (g.over -= dt) <= 0 : g.z > end - 8)) {
       g.over = 0;
       const time = `${Math.floor(g.time / 60)}:${String(Math.floor(g.time % 60)).padStart(2, '0')}`, turrets = `${g.downed} turret${g.downed === 1 ? '' : 's'}`;
-      if (g.mode === 'won') finish('Sent!', `${total} GB in ${time}, ${turrets} down`, 'Fly again'); else if (g.mode === 'missed') finish('Missed the port', pointer.touch ? 'Keep the marker on it until the file goes' : 'Keep the marker on it, and fire when it turns solid', 'Try again'); else finish('Connection lost', 'Pick up from the last checkpoint', 'Try again');
+      if (g.mode === 'won') finish('Direct hit!', `${time}, ${turrets} down`, 'Fly again'); else if (g.mode === 'missed') finish('Missed the port', pointer.touch ? 'Keep the marker on it until it fires' : 'Keep the marker on it, and fire when it turns solid', 'Try again'); else finish('Ship down', 'Pick up from the last checkpoint', 'Try again');
     }
     if (on) tell(g.mode === 'aim' ? g.lock ? left < 360 ? pointer.touch ? 'Stay on target' : 'Fire!' : 'Stay on target' : 'Line up the port' : g.patched && g.clock - g.patched < 1.6 ? 'Checkpoint: shield up' : g.mode === 'fly' && g.z < 900 && g.began < 5 ? pointer.touch ? 'Drag to steer. It fires while you touch.' : 'Move to steer, hold the button to fire' : '');
     hud(c, on);
   }
   const old = {}, set = (key, value, change) => { if (old[key] !== value) { old[key] = value; change(value); } };
   function hud(c, on) {
-    const amount = g.mode === 'won' ? total : Math.min(0.96, g.z / end * 0.96) * total; set('sent', amount.toFixed(2), v => { $('.sent b').textContent = v; $('.sent u').style.transform = `scaleX(${v / total})`; });
     set('shield', g.shield, v => { [...$('.shield').children].forEach((e, i) => e.classList.toggle('on', i < v)); $('.shield').ariaLabel = `Shield: ${v} of ${shields}`; });
     const place = (e, x, y, k) => { e.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - y) / 2 * innerHeight).toFixed(1)}px) scale(${k.toFixed(3)})`; }, live = on && (g.mode === 'fly' || g.mode === 'aim');
     set('aim', live, v => box.classList.toggle('live', v)); if (!live) { set('lock', false, () => lockMark.classList.remove('shown')); return; } place(aimMark, pointer.x, pointer.y, 1); set('lock', !!g.lock, v => lockMark.classList.toggle('shown', v)); set('sure', g.lock?.port && end - g.z < 360, v => lockMark.classList.toggle('sure', !!v));

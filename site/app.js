@@ -17,6 +17,7 @@ const leave = 0.34, trip = 2.75;                            // the camera starts
 const glow = [leave + 1.16, leave + 2.28];                  // the light runs through the cables, into the eyes
 const woke = glow[1] + 0.09, wink = woke + 0.98, arrived = leave + trip;  // the light wakes the eyes, they close into a smile, and the camera is there
 const links = leave + 2.6;
+const homeward = trip / 2.4;                                 // on the way back, the same trip runs backward, this much faster
 const starts = 0.25, done = glow[1] - 0.05;                 // the window is sending from the one to the other: 92.4 MB, as fast as the cable is
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
@@ -33,6 +34,7 @@ const state = {
   file: null, home: null, grip: { x: 0, y: 0 },
   over: false, hover: 0, hoverStart: 0, near: 0, sway: [0, 0], swayTo: [0, 0],
   dropped: 0, dropAt: null, returning: null, shown: true, from: null, late: 0, blink: 0,
+  back: null, look: null,                                    // on the way back to the Mac's screen, and the eyes as they were last drawn
 };
 let scene = null;  // the headset, the desk and the laptop, once they have loaded
 
@@ -50,7 +52,7 @@ function arrange() {
   } else {
     frame = { wide: [mix(-2.7, -2.2, clamp((aspect - 1.1) / 0.68)), -0.25, 0], near: [-0.7, -0.1, 0], from: clamp(37.5 / aspect, 17, 19.4), to: clamp(35.5 / aspect, 16.4, 16.9) };
   }
-  if (state.phase === 'waiting') state.file = { ...state.home };
+  if (state.phase === 'waiting' || state.back) state.file = { ...state.home };
 }
 /** In front of the Mac's screen. One unit is 100 of its pixels. */
 function before() {
@@ -68,11 +70,13 @@ function rest() {
   return { at: blend(wide.at, tall.at, k), f: unit(blend(wide.f, tall.f, k)), up };
 }
 const TALL = { at: [-23, 17, -54], look: [2.0, 0.5, 4], across: 0.215 };
-/** On the way from the one to the other. It turns one way only, evenly. */
-function away(t) {
+const swaying = t => smooth(arrived - 1.2, arrived + 0.4, t);
+/** On the way from the one to the other. It turns one way only, evenly. On the way back, `t` runs backward, and `real` still doesn't. */
+function away(t, real = t) {
+  const { back } = state;
   const { at: p, f, u, reach } = state.from, end = rest(), x = clamp((t - leave) / trip), k = x * x * x * (x * (x * 6 - 15) + 10);
   const seen = add(p, scale(f, reach)), far = size(minus(seen, end.at)), along = (reach * (far / reach) ** k - reach) / (far - reach), over = Math.sin(along * Math.PI);
-  const at = add(blend(p, end.at, along), [0, 2.6 * over * over, 0]), idle = smooth(arrived - 1.2, arrived + 0.4, t) * (calm.matches ? 0 : 1), phase = (t - arrived) / 6 * 2 * Math.PI;
+  const at = add(blend(p, end.at, along), [0, 2.6 * over * over, 0]), idle = (back ? back.idle * smooth(back.from - 1.2, back.from, t) : swaying(t)) * (calm.matches ? 0 : 1), phase = (real - arrived) / 6 * 2 * Math.PI;
   const sway = [(0.75 * Math.sin(phase) + state.sway[0] * 1.6) * idle, (0.22 * Math.cos(phase) + state.sway[1] * 0.9) * idle, 0];
   const forward = unit(minus(scale(unit(blend(f, end.f, k)), 40), sway)), r = unit(cross(blend(u, [0, 1, 0], k), forward));
   const up = 2 * mix(tanHalf, end.up, k), settled = smooth(0.55, 1, k);
@@ -130,7 +134,7 @@ function onHeadset(x, y, room = 1) {
   if (!state.local || !model) return false; const d = ray(x, y);
   return lumps.some(([middle, radius]) => { const o = minus(state.local.at, middle).map((v, i) => v / radius[i] / room), e = d.map((v, i) => v / radius[i] / room), b = dot(o, e); return b < 0 && b * b > dot(e, e) * (dot(o, o) - 1); });
 }
-const settled = () => state.phase === 'sent' && performance.now() / 1000 - state.dropped - state.late > arrived + 0.15;
+const settled = () => state.phase === 'sent' && !state.back && performance.now() / 1000 - state.dropped - state.late > arrived + 0.15;
 function stroke(e, down) {
   const now = performance.now() / 1000, x = e.clientX, y = e.clientY, was = pet.on && pet.at, on = settled() && onHeadset(x, y); pet.on = on;
   if (e.pointerType !== 'touch') canvas.style.cursor = on ? (e.buttons ? 'grabbing' : 'grab') : ''; pet.at = settled() ? [x, y] : null; pet.held = on && (e.pointerType === 'touch' || e.buttons > 0);
@@ -154,8 +158,15 @@ for (const kind of ['pointerup', 'pointercancel', 'pointerleave']) canvas.addEve
 
 /** Moves values toward others like springs. */
 function spring(values, speeds, to, fast, soft, step) { for (let n = Math.ceil(step / 0.004), h = step / n, i = 0; i < n; i++) for (let k = 0; k < to.length; k++) { speeds[k] += ((to[k] - values[k]) * fast * fast - speeds[k] * 2 * soft * fast) * h; values[k] += speeds[k] * h; } }
+/** As the camera leaves, it closes its eyes and dozes off, until the next file wakes it. */
+function dozing(now, step) {
+  const { at, wait, look: [shape, gaze, mood = [0, 0, 1]] } = state.back, s = now - at - (wait ? falls[0].wait + falls[0].time : 0.12), k = smooth(0, 0.12, s), dim = 1 - smooth(0.34, 0.8, s);
+  pet.lean = scale(pet.lean, Math.exp(-step * 9)); const lids = blend(shape, shut, k); lids[4] *= dim; lids[2] = mix(0.08, lids[2], dim);
+  return [lids, scale(gaze, 1 - k), [mood[0] * (1 - k), mood[1] * (1 - k), mood[2]]];
+}
 /** The eyes for this moment: their shape, and where they look. */
 function face(t, now, step) {
+  if (state.back) return dozing(now, step);
   const own = eyes(t); if (t < arrived + 0.15 || !state.local) { Object.assign(pet, { face: null, lean: [0, 0, 0], leanSpeed: [0, 0, 0], mood: [0, 0, 1], enjoyed: 0 }); return own; }
   pet.rub *= Math.exp(-step / 0.9); pet.pull *= Math.exp(-step * 9);
   const on = pet.at && now > pet.quiet && onHeadset(...pet.at); if (on) pet.left = now;
@@ -323,11 +334,11 @@ function riding(step) {
   if (ride.p > 0) { ride.run.step(step, ride.p >= 1 && ride.goal === 1); ride.sound.wear(ride.p); }
 }
 float(0);
-/** Floating makes it half panic: its eyes stay wide open and dart around until it's back on the desk. Landing makes it squint. */
+/** Floating makes it half panic: its eyes stay wide open and dart around until it's back on the desk. Landing makes it squeeze them shut. */
 const panic = { look: [0, 0], next: 0, blink: 0 };
 function feeling(now) {
-  if (space.at === null) return null; if (ride.p > 0) return { shape: ride.p < 0.09 ? amazed : happy, look: ride.p < 0.09 ? [-1, 0.1] : [-0.5, 0] }; if (calm.matches) return space.on ? { shape: amazed, look: [0, 0.1] } : null;
-  const s = now - space.at, hit = falls[0].wait + falls[0].time;
+  if (ride.p > 0) return { shape: ride.p < 0.09 ? amazed : happy, look: ride.p < 0.09 ? [-1, 0.1] : [-0.5, 0] }; if (calm.matches && space.on) return { shape: amazed, look: [0, 0.1] };
+  if (space.on ? space.at === null : space.landed === null) return null; const s = now - (space.on ? space.at : space.landed), hit = calm.matches ? 0 : falls[0].wait + falls[0].time;
   if (space.on) {
     if (s < 0.55) { panic.next = 0; panic.blink = now + 1.6; return { shape: amazed, look: [0.1, 0.55] }; }  // what's happening?
     if (now > panic.next) {
@@ -337,13 +348,15 @@ function feeling(now) {
     if (now > panic.blink + 0.1) panic.blink = now + (Math.random() < 0.3 ? 0.14 : 1 + Math.random() * 2);
     const [w, bend, thick, high, light] = amazed; return { shape: now > panic.blink ? shut : [w, bend, thick * (0.92 + 0.05 * Math.sin(now * 23)), high, light], look: [panic.look[0] + 0.035 * Math.sin(now * 41), panic.look[1] + 0.03 * Math.sin(now * 37)] };
   }
-  return s < hit ? { shape: amazed, look: [0, -0.5] } : s < hit + 0.12 ? { shape: shut, look: [0, 0] } : s < hit + 0.75 ? { shape: happy, look: [0, 0], squeeze: true } : null;
+  return s < hit ? { shape: amazed, look: [0, -0.5] } : s < hit + 0.12 ? { shape: shut, look: [0, 0] } : s < bead() + 2.5 ? { shape: happy, look: [0, 0], squeeze: true } : null;
 }
 
+/** How long after gravity came back the bead of sweat shows. It keeps its eyes squeezed shut until that's gone. */
+const bead = () => calm.matches ? 0 : falls[0].wait + falls[0].time + 0.42;
 /** Back on the desk, a small bead of sweat: it gathers by its temple, runs down, and is gone. */
 function sweat(now) {
   if (space.landed === null) return null;
-  const s = now - space.landed - (calm.matches ? 0 : falls[0].wait + falls[0].time + 0.42); if (!(s > 0 && s < 2.5)) return null;
+  const s = now - space.landed - bead(); if (!(s > 0 && s < 2.5)) return null;
   const still = calm.matches, grow = still ? 1 : 1 - (1 - clamp(s / 0.5)) ** 3, run = still ? 0 : 2.4 * (s / 2.5) ** 1.5;
   return { spot: [-6.2, 7.0 - run, -3.8], tall: 0.68 * grow, clear: 1 - smooth(1.7, 2.5, s), stretch: 1 + (still ? 0 : 0.10 * smooth(0.2, 1.5, s)) };
 }
@@ -410,7 +423,11 @@ function drawFile(picture, lifted) {
 // the smaller drop area, the list while it's getting ready, while it sends with the bar empty and full, and once it's sent, and then 20 steps of the numbers.
 const top = 260, list = 620, tall = 220, rows = { ready: 352, empty: 572, full: 792, sent: 1012, numbers: 1232, end: 1552 }, bar = { x: 92, y: 750, w: 686, h: 16 };
 /** How far the drop area has shrunk to make room for the list. */
-const opened = t => { if (calm.matches) return 1; const x = Math.max(0, t - 0.05) / 0.3 * 2 * Math.PI, k = 1 - (1 + x) * Math.exp(-x); return k > 0.998 ? 1 : k; };
+const opened = t => clearing() ? 1 - glide(state.back.clear - 0.12, 0.6) : calm.matches ? 1 : glide(t - 0.05);
+/** The app's own way of moving things in its window. */
+const glide = (t, long = 0.3) => { const x = Math.max(0, t) / long * 2 * Math.PI, k = 1 - (1 + x) * Math.exp(-x); return k > 0.998 ? 1 : k; };
+/** Clear Finished: as in the app, the list goes first, and the drop area grows into its place. It's calmer than there, since nobody has clicked anything. */
+const clearing = () => state.back?.clear > 0;
 const iconTop = t => Math.round(mix(icon.y - win.y, 316, opened(t)));
 const portion = t => clamp((t - starts) / (done - starts));
 /** The list of transfers. `put` copies part of the picture (x, y, width, height) to a place in the window. */
@@ -425,7 +442,7 @@ function drawList(put, t) {
 }
 /** The part of the window that changes, on the same sheet as the pieces of the file. */
 function drawWindow(g, t) {
-  const k = opened(t), put = (x, y, w, h, a, b) => g.drawImage(transferPicture, x, y, w, h, a, b, w, h), dy = iconTop(t) + win.y - icon.y;
+  const k = opened(t), listed = clearing() ? 1 - smooth(0, 0.28, state.back.clear) : k, put = (x, y, w, h, a, b) => g.drawImage(transferPicture, x, y, w, h, a, b, w, h), dy = iconTop(t) + win.y - icon.y;
   g.save(); g.translate(win.x - spill.x, win.y - spill.y);
   g.fillStyle = '#1e1e1e'; g.fillRect(8, top, win.w - 16, 1088 - top);
   if (k === 1) put(8, 0, win.w - 16, rows.ready, 8, top);
@@ -433,12 +450,13 @@ function drawWindow(g, t) {
     const h = mix(808, 340, k), box = new Path2D(), edge = new Path2D(); box.roundRect(32, 266, 816, h, 24); edge.roundRect(33, 267, 814, h - 2, 23);
     g.fillStyle = '#262626'; g.fill(box); g.strokeStyle = 'rgb(86 86 86)'; g.lineWidth = 2; g.setLineDash([12, 8]); g.stroke(edge);
   }
-  if (k > 0) {
+  if (listed > 0) {
     // The list's dark background leaves the edge of the drop area showing, but the numbers cover the ones under them.
-    g.globalAlpha = k; drawList((x, y, w, ...at) => { g.globalCompositeOperation = w > bar.w ? 'lighten' : 'source-over'; put(x, y, w, ...at); }, t);
+    g.globalAlpha = listed; drawList((x, y, w, ...at) => { g.globalCompositeOperation = w > bar.w ? 'lighten' : 'source-over'; put(x, y, w, ...at); }, t);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
   if (k < 1) g.drawImage(idlePicture, 270, 676, 340, 124, 270, 676 + dy, 340, 124);
+  if (clearing()) { g.globalAlpha = smooth(0.7, 0.95, state.back.clear); g.drawImage(idlePicture, 8, top, win.w - 16, 1088 - top, 8, top, win.w - 16, 1088 - top); g.globalAlpha = 1; }  // so that its dashes don't jump at the end
   g.restore();
 }
 /** Which picture of the icon shows. As in the app, the arrow joins the loop where it is, and once everything's sent, the loop plays out and a new arrow comes in. */
@@ -461,7 +479,7 @@ function breakApart() {
 }
 function drawSpill(t) {
   const g = spillPen, from = state.dropAt, goal = { x: icon.x + 60, y: win.y + iconTop(t) + 40 }, n = iconFrame(t); let moving = false;
-  g.clearRect(0, 0, spill.w, spill.h); drawWindow(g, t);
+  g.clearRect(0, 0, spill.w, spill.h); drawWindow(g, t); if (state.poured) return showSpill();
   g.drawImage(iconPicture, n % iconColumns * icon.size, Math.floor(n / iconColumns) * icon.size, icon.size, icon.size, icon.x - spill.x, win.y + iconTop(t) - spill.y, icon.size, icon.size);
   for (const c of crumbs) {
     const k = clamp((t - c.delay) / 0.42); if (k >= 1) continue; moving = true;
@@ -470,8 +488,9 @@ function drawSpill(t) {
     g.drawImage(filePicture, c.i * c.w, c.j * c.h, c.w, c.h, x - c.w / 2 * size, y - c.h / 2 * size, c.w * size, c.h * size);
   }
   if (!moving) { g.clearRect(0, 0, spill.w, spill.h); drawWindow(g, 0.7); state.poured = true; }  // the window is all that's left, and what still changes is drawn over it
-  gl.bindTexture(gl.TEXTURE_2D, textures.spill); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, spillSheet);
+  showSpill();
 }
+function showSpill() { gl.bindTexture(gl.TEXTURE_2D, textures.spill); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, spillSheet); }
 
 function piece(picture, x, y, w, h, alpha = 1, part = [0, 0, 1, 1]) {
   const { at } = programs.piece;
@@ -500,7 +519,7 @@ function drawLetters(keys) {
 }
 /** Puts the desktop together at the Mac's full resolution. */
 function drawDesktop(now, since, t) {
-  const sent = since >= 0; if (sent && !state.poured) drawSpill(since);
+  const sent = since >= 0; if (sent && (!state.poured || clearing())) drawSpill(since);
   gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, deskFrame); gl.viewport(0, 0, W, H); gl.useProgram(programs.piece.p); gl.activeTexture(gl.TEXTURE0); gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.BLEND); piece(textures.base, 0, 0, W, H);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -510,8 +529,8 @@ function drawDesktop(now, since, t) {
     const n = sent ? iconFrame(since) : state.hover > 0 ? Math.floor((now - state.hoverStart) * 60) % bobFrames : 0, rows = (bobFrames + loopFrames + calmFrames) / iconColumns;
     piece(textures.icon, icon.x, sent ? win.y + iconTop(since) : icon.y, icon.size, icon.size, 1, [(n % iconColumns) / iconColumns, Math.floor(n / iconColumns) / rows, 1 / iconColumns, 1 / rows]);
   }
-  if (sent && state.poured) drawList((x, y, w, h, a, b) => piece(textures.transfer, win.x + a, win.y + b, w, h, 1, [x / win.w, y / rows.end, w / win.w, h / rows.end]), t);
-  if (state.shown) piece(state.phase === 'waiting' ? textures.file : textures.lifted, Math.round(state.file.x - sprite.x - pad), Math.round(state.file.y - sprite.y - pad), sprite.w + pad * 2, sprite.h + pad * 2);
+  if (sent && state.poured && !clearing()) drawList((x, y, w, h, a, b) => piece(textures.transfer, win.x + a, win.y + b, w, h, 1, [x / win.w, y / rows.end, w / win.w, h / rows.end]), t);
+  if (state.shown || clearing()) piece(state.phase === 'waiting' || state.back ? textures.file : textures.lifted, Math.round(state.file.x - sprite.x - pad), Math.round(state.file.y - sprite.y - pad), sprite.w + pad * 2, sprite.h + pad * 2, state.back ? smooth(0.4, 0.9, state.back.clear) : 1);
   gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.bindTexture(gl.TEXTURE_2D, textures.desk); gl.generateMipmap(gl.TEXTURE_2D);
 }
@@ -602,7 +621,7 @@ function drawView(c, t, now, [shape, gaze, mood = [0, 0, 1]] = eyes(t)) {
   if (seen) { gl.bindVertexArray(null); use('display', { mac, half_: [W / 200, H / 200], more: 1 + (state.tall || innerWidth > innerHeight * 1.8 ? 0.1 * (1 - smooth(leave, leave + 0.5, t)) : 0), bright: mix(1, 1.5, c.wake) * (1 - smooth(0.72, 0.98, lid)) }); bind(0, gl.TEXTURE_2D, textures.desk, 'display', 'desk'); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   if (model && t >= 0) {
     const [a, b, k] = between(c.at), share = [0, 0, 0, 0]; share[a] = 1 - k; share[b] = k;
-    const go = clamp((t - glow[0]) / (glow[1] - glow[0]), 0, 1.1) ** 1.7, bright = smooth(glow[0] - 0.08, glow[0] + 0.04, t) * (1 - smooth(glow[1], glow[1] + 0.12, t)), pulse = [go, calm.matches ? 0 : bright], line = scene.cable;
+    const go = clamp((t - glow[0]) / (glow[1] - glow[0]), 0, 1.1) ** 1.7, bright = smooth(glow[0] - 0.08, glow[0] + 0.04, t) * (1 - smooth(glow[1], glow[1] + 0.12, t)), pulse = [go, calm.matches || state.back ? 0 : bright], line = scene.cable;
     let i = line.length - 1; while (i > 0 && line[i][3] > go) i--; const j = Math.min(line.length - 1, i + 1), n = clamp((go - line[i][3]) / ((line[j][3] - line[i][3]) || 1)), spot = blend(line[i], line[j], n).slice(0, 3);
     const lean = pet.lean, warp = [...scene.desk.middle, scene.desk.reach, scene.desk.bend], layer = [a, b, k];
     if (seen) { use('solid', { low: scene.low, span: scene.span, share, wake: c.wake, hinge, shut, apart: ride.apart, pulse, glow: spot, lean, ...floats }); gl.bindVertexArray(model.solid); gl.drawElements(gl.TRIANGLES, scene.indices, gl.UNSIGNED_INT, 0);
@@ -660,6 +679,7 @@ function keepUp(gap) {
 }
 /** How long the picture may stay as it is, in seconds. */
 function patience(now, t) {
+  if (state.back) return 0;
   if (ride.p > 0 || ride.goal || ride.wanted || ride.steps.length) return 0;
   if (!model || !curtain.up || dirty || state.hold || dissolveNext || now < pace.busy || pace.falling || pace.size && pace.tries < 3) return 0;
   if (state.phase === 'waiting') return state.hover > 0 || state.near > 0.002 ? 0 : 0.5;
@@ -689,6 +709,7 @@ function tick(ms) {
   if (scene && !model) { upload(); pace.wait = 30; }
   if (!targets || targets.w !== canvas.width || targets.h !== canvas.height) resize();
   if (warm) { warm = false; state.from ??= toRoom(before()); for (const t of [1.8, 2.6]) drawView(away(t), t, now); Object.assign(space, { on: true, at: now - 0.35, landed: now - 1.9, from: { sky: 0, slack: 0, below: 0, desk: 1, poses: space.poses } }); float(now); drawView(away(3), 3, now); gravityReset(); space.landed = null; float(now); }  // the first time is slow, so it's now, out of sight
+  if (state.back) goBack(now, step);
   const since = state.phase === 'sent' ? now - state.dropped : -1, still = calm.matches && since >= 0 && !state.ended;
   if (still && since > done + 0.45) { finish(); return; }
   // The camera waits for the scene to load, while the file finishes pouring in.
@@ -715,12 +736,12 @@ function tick(ms) {
   // From farther away, the Mac's screen is drawn half as often.
   const busy = since >= 0 && since < state.quiet; if (dirty || state.hover > 0 || busy && (t < 1.2 || (state.turn = !state.turn))) { drawDesktop(now, since, t); dirty = false; }
   if (state.busy && !busy) dirty = true; state.busy = busy;
-  if (since < 0) follow(front); else if (!state.from || t < leave) state.from = toRoom(front);
+  if (since < 0) follow(front); else if (!state.from || t < leave || state.back) state.from = toRoom(front);
   if (since < 0 || still && !state.ended) drawView(toRoom(front), -1, now); else {
-    riding(step); state.view = away(t); float(now); if (ride.full) state.view = { ...state.view, blur: 0, focus: 30 }; else if (ride.p > 0) state.view = inward(state.view); state.local = fromHeadset(state.view); drawView(state.view, t, now, face(t, now, step));
+    riding(step); const there = state.back?.t ?? t; state.view = away(there, t); float(now); if (ride.full) state.view = { ...state.view, blur: 0, focus: 30 }; else if (ride.p > 0) state.view = inward(state.view); state.local = fromHeadset(state.view); drawView(state.view, there, now, state.look = face(t, now, step));
     if (dissolveNext) { dissolveNext = false; dissolve(); if (ride.jump !== null) { ride.p = ride.jump; ride.jump = null; } }
   }
-  if (since >= 0 && !still && t > links && model) showEnding();
+  if (since >= 0 && !still && t > links && model && !state.back) showEnding();
   if (!curtain.up) raise();
 }
 /** The canvas stays hidden until what's on it is right, and the graphics card is done with it. Otherwise some browsers show what was on it before. */
@@ -738,7 +759,7 @@ function dissolve() {
 }
 /** Goes straight to the ending: what's on the page now dissolves into it, and no camera moves. Skip does this, and so does a drop when less motion is wanted. */
 function finish() {
-  if (state.ended || ending.classList.contains('shown')) return;
+  if (state.back || state.ended || ending.classList.contains('shown')) return;
   state.ended = true; clearInterval(state.timer); document.body.classList.remove('dragging', 'over'); hint.classList.remove('shown');
   if (state.phase !== 'sent') { state.dropAt = { ...state.file }; breakApart(); crumbs = []; }
   if (model) {
@@ -836,11 +857,26 @@ function drop(at) {
   const bob = state.hover > 0 ? (1 - Math.cos(2 * Math.PI * (performance.now() / 1000 - state.hoverStart) / 0.8)) / 2 : 0; state.join = mix(0.375, 0.328, bob);  // how far along the loop its arrow is as high as this one
   breakApart(); if (calm.matches) crumbs = []; document.body.classList.add('sent');
 }
+// ---- Back to the start ----
 $('again').addEventListener('click', () => {
-  ending.classList.remove('shown'); ending.inert = true; $('old')?.remove();
-  Object.assign(state, { phase: 'waiting', over: false, hover: 0, near: 0, shown: true, auto: undefined, from: null, view: null, ended: false, early: false, local: null }); Object.assign(ride, { p: 0, goal: 0, wanted: false }); gravityReset(); space.landed = null; Object.assign(pet, { at: null, held: false, on: false, rub: 0, joy: false, face: null }); canvas.style.cursor = ''; fit();
-  document.body.classList.remove('sent', 'over', 'dragging', 'ended'); setTimeout(() => { if (state.phase === 'waiting') hint.classList.add('shown'); }, 300); handle.focus({ preventScroll: true });
+  if (state.back || !ending.classList.contains('shown')) return; const now = performance.now() / 1000, t = now - state.dropped - state.late;
+  ending.classList.remove('shown'); ending.inert = true; ride.wanted = false; Object.assign(pet, { at: null, held: false, on: false, rub: 0, joy: false, face: null }); canvas.style.cursor = '';
+  if (!model || !state.view) return startOver();
+  // With less motion, what's on the page dissolves into the start instead.
+  if (calm.matches) { drawView(state.view, t, now, state.look); dissolve(); return startOver(); }
+  const floats = space.on; if (floats) turnGravity(); space.landed = null;  // it's back on the desk first
+  Object.assign(state, { near: 0, hover: 0, file: { ...state.home }, back: { at: now, wait: floats ? 0.25 : 0, from: Math.min(t, arrived), t: Math.min(t, arrived), idle: swaying(t), clear: 0, look: state.look } });
 });
+/** The camera goes back the way it came. The app's list is cleared as soon as the Mac is in view, so that the file is ready to be dragged by the time the camera gets there. */
+function goBack(now, step) {
+  const { back } = state; back.t = Math.max(leave, back.from - Math.max(0, now - back.at - back.wait) * homeward);
+  if (back.clear < 1 && back.t < leave + 1.83) { back.clear += step; dirty = true; }
+  if (back.t === leave && back.clear >= 1) startOver();
+}
+function startOver() {
+  Object.assign(state, { phase: 'waiting', back: null, over: false, hover: 0, near: 0, shown: true, auto: undefined, from: null, view: null, ended: false, early: false, local: null }); Object.assign(ride, { p: 0, goal: 0, wanted: false }); gravityReset(); space.landed = null; arrange(); dirty = true;
+  document.body.classList.remove('sent', 'over', 'dragging', 'ended'); setTimeout(() => { if (state.phase === 'waiting') hint.classList.add('shown'); }, 100); handle.focus({ preventScroll: true });
+}
 
 // ---- Start ----
 /** Sharp, but never so many pixels that it stutters. */

@@ -72,7 +72,11 @@ body.space #sky::before { opacity: 0; }
 /* Plays the game. It's only there while the headset floats. */
 .buttons #play { flex: none; width: 0; margin-left: calc(-1 * var(--gap, 10px)); padding: 0; display: grid; place-items: center; overflow: hidden; opacity: 0; visibility: hidden; transition: width .5s cubic-bezier(.3, .7, .2, 1), margin .5s cubic-bezier(.3, .7, .2, 1), opacity .4s, visibility 0s .5s; }
 body.space #play { width: 2.6em; margin-left: 0; opacity: 1; visibility: visible; transition-delay: .5s, .5s, .7s, 0s; }
-#play svg { width: 1.45em; height: 1.45em; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
+/* In the game's amber, so that it isn't taken for another button like the one that starts over. */
+.buttons #play { background: linear-gradient(145deg, #c97f24, #7c4510); box-shadow: inset 0 0 0 1px rgb(255 214 160 / .3); }
+.buttons #play:hover { background: linear-gradient(145deg, #dc9031, #945518); }
+/* The game's ship from above, to its own measurements. */
+#play svg { width: 1.8em; height: 1.8em; fill: currentColor; stroke: currentColor; stroke-width: .7; stroke-linecap: round; stroke-linejoin: round; }
 body.playing #ending, body.playing #ending.shown { pointer-events: none; }
 body.playing #ending.shown > * { opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
 

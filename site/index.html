@@ -10,7 +10,7 @@
 <link rel="icon" href="assets/icon.png">
 <script type="importmap">{ "imports": { "./scene.js": "./scene.js?v=710b3db7f5", "./run.js": "./run.js?v=99a4abc868", "./scene.bin.gz": "./scene.bin.gz?v=87bf5f8eda", "./sound.js": "./sound.js?v=991e9be411", "./assets/music.mp3": "./assets/music.mp3?v=3567c73d60", "./inside.bin.gz": "./inside.bin.gz?v=8975f65b87" } }</script>
 <style>html { background: #02030a; } body { display: none; }</style>
-<link rel="stylesheet" href="style.css?v=dc6d4586c4">
+<link rel="stylesheet" href="style.css?v=2799db9551">
 <link rel="preload" as="image" href="assets/idle.webp">
 <link rel="preload" as="fetch" href="scene.bin.gz?v=87bf5f8eda" crossorigin>
 </head>
@@ -33,13 +33,13 @@
   <div class="buttons">
     <a class="main" href="https://github.com/awolf2600/usb2frame/releases/latest/download/usb2frame.zip" aria-label="Download for Mac" title="Download for Mac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download</a>
     <a href="https://github.com/awolf2600/usb2frame" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg><span>GitHub</span></a>
-    <span class="extra"><button id="again" type="button" aria-label="Play again" title="Play again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 8.6A7.8 7.8 0 1 1 4.2 13"/><path d="M5 3.9v4.9h4.9"/></svg></button><button id="sky" type="button" aria-label="Float in space"></button><button id="play" type="button" aria-label="Put the headset on and play a game" title="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 5.6V18.4L18.6 12Z"/></svg></button></span>
+    <span class="extra"><button id="again" type="button" aria-label="Play again" title="Play again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 8.6A7.8 7.8 0 1 1 4.2 13"/><path d="M5 3.9v4.9h4.9"/></svg></button><button id="sky" type="button" aria-label="Float in space"></button><button id="play" type="button" aria-label="Put the headset on and play a game" title="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10.25 3.6a.9.9 0 0 1 .9-.9h1.7a.9.9 0 0 1 .9.9V7.5h-3.5ZM10 8.9L9.2 11.4L9.2 18L10 19.3L10.8 19.5L10.9 20.7L13.1 20.7L13.2 19.5L14 19.3L14.8 18L14.8 11.4L14 8.9ZM11.35 10.6h1.3a.4.4 0 0 1 .4.33l.6 4.6a.8.8 0 0 1-.8.9h-1.7a.8.8 0 0 1-.8-.9l.6-4.6a.4.4 0 0 1 .4-.33ZM16.2 12L17.1 11.4L17.6 12.7L21.6 15.6L21.6 18.6L17.7 18.9L17.5 20.1L16.2 20.1ZM7.8 12L6.9 11.4L6.4 12.7L2.4 15.6L2.4 18.6L6.3 18.9L6.5 20.1L7.8 20.1Z"/><path stroke-width="1.2" d="M21.9 10.1V18.5M2.1 10.1V18.5"/></svg></button></span>
   </div>
   <p class="small">Version <span id="version">1.6</span> · Updated <time datetime="2026-12-21">December 21, 2026</time><br>Requires macOS 14 or later and Apple silicon.<br>Unofficial app, not made or endorsed by Valve.</p>
   <p class="small credit"><a href="https://gitlab.steamos.cloud/SteamHardware/SteamFrame">Headset model</a> © Valve Corporation. Model and scene: <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.</p>
 </section>
 
 <noscript><p class="plain">usb2frame sends files from your Mac to your Steam Frame over a USB-C cable. <a href="https://github.com/awolf2600/usb2frame">Get it on GitHub</a>.</p></noscript>
-<script type="module" src="app.js?v=4a5852cb21"></script>
+<script type="module" src="app.js?v=77b0443769"></script>
 </body>
 </html>
